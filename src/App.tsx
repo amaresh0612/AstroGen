@@ -13,13 +13,16 @@ import {
 import { SouthIndianChart } from "./components/SouthIndianChart";
 import {
   buildChart,
+  buildChartFromGolden,
   type BirthInput,
   type ChartPack,
   type ConsultInput,
 } from "./kp/chart";
 import { SAMPLE_PROFILES } from "./kp/samples";
+import { formatDob, parseDayMonthYear } from "./kp/plain";
 import { geocodePlace } from "./lib/geocode";
 import { downloadKpJson, downloadKpPdf } from "./pdf/exportPdf";
+import { DateTime } from "luxon";
 
 const emptyBirth: BirthInput = {
   name: "",
@@ -32,11 +35,20 @@ const emptyBirth: BirthInput = {
   tz: "",
 };
 
+function nowLocal(): { date: string; time: string } {
+  const now = DateTime.local();
+  return {
+    date: now.toISODate() || "",
+    time: now.toFormat("HH:mm"),
+  };
+}
+
 const emptyConsult: ConsultInput = {
   place: "",
   lat: Number.NaN,
   lng: Number.NaN,
   tz: "",
+  ...nowLocal(),
 };
 
 export default function App() {
@@ -48,6 +60,10 @@ export default function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [birthDateText, setBirthDateText] = useState("");
+  const [consultDateText, setConsultDateText] = useState(() =>
+    formatDob(emptyConsult.date),
+  );
 
   const summary = useMemo(() => {
     if (!pack) return null;
@@ -88,6 +104,8 @@ export default function App() {
       lat: Number(geo.lat.toFixed(6)),
       lng: Number(geo.lng.toFixed(6)),
       tz: geo.tz,
+      date: consult.date,
+      time: consult.time,
     };
     setConsult(next);
     return next;
@@ -98,7 +116,14 @@ export default function App() {
     setBusy(true);
     try {
       if (!birth.name.trim()) throw new Error("Please enter the native’s name.");
-      if (!birth.date) throw new Error("Please enter the date of birth.");
+      const parsedBirth = parseDayMonthYear(birthDateText);
+      if (!parsedBirth) {
+        throw new Error("Please enter the date of birth as day/month/year, for example 15/03/1992.");
+      }
+      const parsedConsult = parseDayMonthYear(consultDateText);
+      if (!parsedConsult) {
+        throw new Error("Please enter the date of consultation as day/month/year.");
+      }
       if (!birth.time) throw new Error("Please enter the time of birth.");
       if (!birth.place.trim()) throw new Error("Please enter the place of birth.");
       if (!consult.place.trim()) {
@@ -106,21 +131,28 @@ export default function App() {
           "Please enter the current city (where the native is now). Birth place is only for the natal chart.",
         );
       }
+      if (!consult.time) throw new Error("Please enter the time of consultation.");
 
       setStatus("Finding birth place and current city…");
-      let natal = birth;
+      let natal = { ...birth, date: parsedBirth };
+      setBirth(natal);
       if (!Number.isFinite(natal.lat) || !natal.tz) {
         natal = await resolveBirthPlace();
+        natal = { ...natal, date: parsedBirth };
       }
-      let nowPlace = consult;
+      const consultReady = { ...consult, date: parsedConsult };
+      let nowPlace = consultReady;
       if (!Number.isFinite(nowPlace.lat) || !nowPlace.tz) {
-        nowPlace = await resolveConsultPlace(consult.place);
+        const geo = await resolveConsultPlace(consult.place);
+        nowPlace = { ...geo, date: parsedConsult, time: consult.time };
       }
 
       const next = buildChart(
         { ...natal, name: natal.name.trim() },
         nowPlace,
       );
+      setBirth(next.birth);
+      setConsult(next.consult);
       setPack(next);
       setStatus(
         `Chart prepared for ${next.birth.name}. Consultation city: ${next.consult.place}.`,
@@ -137,8 +169,30 @@ export default function App() {
     const sample = SAMPLE_PROFILES.find((s) => s.id === id);
     if (!sample) return;
     setBirth(sample.birth);
-    setConsult(sample.consult);
-    setPack(sample.pack);
+    setBirthDateText(formatDob(sample.birth.date));
+    const when = nowLocal();
+    setConsultDateText(formatDob(when.date));
+    const consultNow = { ...sample.consult, ...when };
+    setConsult(consultNow);
+    setPack(
+      buildChartFromGolden({
+        birth: sample.birth,
+        consult: consultNow,
+        ayanamsa: sample.pack.ayanamsa,
+        planets: Object.fromEntries(
+          Object.entries(sample.pack.planets).map(([name, row]) => [
+            name,
+            { longitude: row.longitude, retrograde: row.retrograde },
+          ]),
+        ),
+        houses: Object.fromEntries(
+          Object.entries(sample.pack.houses).map(([house, row]) => [
+            house,
+            { cusp_degree: row.cuspDegree },
+          ]),
+        ),
+      }),
+    );
     setError("");
     setStatus(
       `Opened a demonstration chart for ${sample.birth.place}. These sample details are fictional.`,
@@ -156,15 +210,24 @@ export default function App() {
             Krishnamurti Paddhati birth charts, dasha timing, and a clear consultation report
           </p>
         </div>
+        {chatOpen ? null : (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setChatOpen(true)}
+          >
+            Ask about this chart
+          </button>
+        )}
       </header>
 
       <main className={`workspace ${chatOpen ? "chat-open" : ""}`}>
         <section className="panel">
           <h2>Birth details</h2>
           <p className="lede">
-            Enter the native’s particulars as you would for a sitting. Birth place
-            builds the natal chart. Current city is used for today’s ruling planets
-            and must be filled separately.
+            Enter the native’s particulars as you would for a sitting. The birth
+            place builds the natal chart. The current city, date, and time are
+            used for ruling planets and transits, and must be filled separately.
           </p>
 
           <div className="form-grid">
@@ -194,9 +257,10 @@ export default function App() {
               <label htmlFor="date">Date of birth</label>
               <input
                 id="date"
-                type="date"
-                value={birth.date}
-                onChange={(e) => updateBirth("date", e.target.value)}
+                inputMode="numeric"
+                placeholder="DD/MM/YYYY"
+                value={birthDateText}
+                onChange={(e) => setBirthDateText(e.target.value)}
               />
             </div>
             <div className="field">
@@ -225,18 +289,40 @@ export default function App() {
                 placeholder="City, state, country — e.g. Hyderabad, Telangana, India"
               />
             </div>
+            <div className="field">
+              <label htmlFor="consult-date">Date of consultation</label>
+              <input
+                id="consult-date"
+                inputMode="numeric"
+                placeholder="DD/MM/YYYY"
+                value={consultDateText}
+                onChange={(e) => setConsultDateText(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="consult-time">Time of consultation</label>
+              <input
+                id="consult-time"
+                type="time"
+                value={consult.time}
+                onChange={(e) =>
+                  setConsult((c) => ({ ...c, time: e.target.value }))
+                }
+              />
+            </div>
             <div className="field wide">
               <label htmlFor="consult">Current city (where the native is now)</label>
               <input
                 id="consult"
                 value={consult.place}
                 onChange={(e) =>
-                  setConsult({
+                  setConsult((c) => ({
+                    ...c,
                     place: e.target.value,
                     lat: Number.NaN,
                     lng: Number.NaN,
                     tz: "",
-                  })
+                  }))
                 }
                 placeholder="Required — e.g. Bengaluru, Karnataka, India"
               />
@@ -244,8 +330,10 @@ export default function App() {
           </div>
 
           <p className="hint">
-            Time of birth should be the local clock time at the birth place. If the
-            birth time is approximate, treat house cusps with extra care.
+            Enter dates as day / month / year. Time of birth is the local
+            clock time at the birth place. Time of consultation is the local
+            clock time at the current city. If the birth time is approximate,
+            treat house cusps with extra care.
           </p>
 
           <button
@@ -318,7 +406,7 @@ export default function App() {
               disabled={!pack}
               onClick={() => pack && downloadKpJson(pack)}
             >
-              Download chart data
+              Save chart file
             </button>
           </div>
 
@@ -331,6 +419,12 @@ export default function App() {
           <>
             <section className="panel">
               <ChartCover pack={pack} />
+              <p className="lede">
+                Read the chart in this order: Lagna and Moon, then the running
+                periods, then the cuspal sub-lord of the house that owns the
+                question. Significators and ruling planets confirm the picture.
+                Transits are a second check, not the first verdict.
+              </p>
               <div className="section-title">
                 <h3>Birth chart (South Indian)</h3>
               </div>
@@ -390,19 +484,22 @@ export default function App() {
                 <h3>Current transits over the natal houses</h3>
               </div>
               <p className="lede">
-                Transits confirm timing; they do not replace the natal promise.
-                Houses below are counted on the natal Placidus cusps.
+                These are the planets as they stand at the consultation city on
+                the consultation date and time. They confirm timing. They do not
+                replace what the birth chart already promises. The house shown is
+                the natal house the planet is passing through.
               </p>
               <TransitTable pack={pack} />
             </section>
 
             <section className="panel">
               <div className="section-title">
-                <h3>Life areas — promise in the chart</h3>
+                <h3>Life areas</h3>
               </div>
               <p className="lede">
-                These notes summarise chart support for each area. They are
-                indications for discussion, not guaranteed outcomes.
+                Each note says what the chart supports, which cusp is judged
+                first, and whether the running periods connect. These are
+                indications for a sitting, not guaranteed outcomes.
               </p>
               <PromiseTable pack={pack} />
             </section>

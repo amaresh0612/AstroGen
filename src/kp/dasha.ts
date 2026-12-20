@@ -107,6 +107,30 @@ export function activePeriod(
   return periods[periods.length - 1] ?? null;
 }
 
+/** Balance of the birth mahadasha left from the Moon's nakshatra. */
+export function dashaBalanceAtBirth(moonLon: number): {
+  lord: string;
+  years: number;
+  months: number;
+  days: number;
+} {
+  const arc = norm360(moonLon);
+  const nakIdx = Math.min(Math.floor(arc / NAK_WIDTH), 26);
+  const lord = NAKSHATRAS[nakIdx][1];
+  const startIdx = VIMSHOTTARI_ORDER.indexOf(
+    lord as (typeof VIMSHOTTARI_ORDER)[number],
+  );
+  const nakFraction = (arc - nakIdx * NAK_WIDTH) / NAK_WIDTH;
+  const balanceYears = VIMSHOTTARI_YEARS[startIdx] * (1 - nakFraction);
+  const totalDays = balanceYears * DAYS_PER_YEAR;
+  const years = Math.floor(totalDays / DAYS_PER_YEAR);
+  const afterYears = totalDays - years * DAYS_PER_YEAR;
+  const monthDays = DAYS_PER_YEAR / 12;
+  const months = Math.floor(afterYears / monthDays);
+  const days = Math.floor(afterYears - months * monthDays);
+  return { lord, years, months, days };
+}
+
 export function resolveVimshottari(
   moonLon: number,
   birth: DateTime,

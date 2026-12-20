@@ -1,6 +1,14 @@
 import type { ChartPack } from "../kp/chart";
 import { PLANETS } from "../kp/constants";
-import { HOUSE_MEANING, verdictPlain } from "../kp/plain";
+import {
+  formatDob,
+  formatPeriodDate,
+  formatTob,
+  HOUSE_MEANING,
+  FOCUS_HOUSE,
+  indicationLabel,
+  lifeReading,
+} from "../kp/plain";
 import { DateTime } from "luxon";
 
 export function ChartCover({ pack }: { pack: ChartPack }) {
@@ -10,11 +18,11 @@ export function ChartCover({ pack }: { pack: ChartPack }) {
       <div>
         <p className="kicker">Native</p>
         <h3>{pack.birth.name}</h3>
-        <p>
-          {pack.birth.gender ? `${pack.birth.gender} · ` : ""}
-          Born {pack.birth.date.split("-").reverse().join("/")} at{" "}
-          {pack.birth.time} · {pack.birth.place}
-        </p>
+        <p>{pack.birth.gender || "Native"}</p>
+        <p>Date of birth: {formatDob(pack.birth.date)}</p>
+        <p>Time of birth: {formatTob(pack.birth.time)}</p>
+        <p>Place of birth: {pack.birth.place}</p>
+        <p>Age at consultation: {pack.ageYears} years</p>
       </div>
       <div>
         <p className="kicker">Lagna (Ascendant)</p>
@@ -38,7 +46,13 @@ export function ChartCover({ pack }: { pack: ChartPack }) {
           {pack.dasha.md.lord} / {pack.dasha.ad.lord} / {pack.dasha.pd.lord}
         </h3>
         <p>
-          Major period {pack.dasha.md.lord} until {pack.dasha.md.end.slice(0, 10)}
+          Major period {pack.dasha.md.lord} until{" "}
+          {formatPeriodDate(pack.dasha.md.end, pack.birth.tz)}
+        </p>
+        <p>
+          Balance at birth: {pack.dashaBalance.lord}{" "}
+          {pack.dashaBalance.years}y {pack.dashaBalance.months}m{" "}
+          {pack.dashaBalance.days}d
         </p>
       </div>
     </div>
@@ -162,10 +176,19 @@ export function SignificatorTable({ pack }: { pack: ChartPack }) {
           <tbody>
             {PLANETS.map((p) => {
               const houses = pack.significators[p] || [];
+              const linkName: Record<number, string> = {
+                1: "star of a planet in the house",
+                2: "occupies the house",
+                3: "star of the house owner",
+                4: "owns the house",
+              };
               const links = Object.entries(pack.strength[p] || {})
                 .sort((a, b) => a[1].level - b[1].level)
                 .slice(0, 6)
-                .map(([h, info]) => `H${h} (level ${info.level})`)
+                .map(
+                  ([h, info]) =>
+                    `House ${h}: ${linkName[info.level] || info.levelLabel}`,
+                )
                 .join(" · ");
               return (
                 <tr key={p}>
@@ -192,19 +215,19 @@ export function DashaTable({ pack }: { pack: ChartPack }) {
   return (
     <>
       <p className="lede">
-        In KP, events ripen when the running major period (Maha Dasha), sub-period
-        (Bhukti) and sub-sub period (Antara) connect with the houses of the matter.
-        The highlighted rows are active now.
+        Events tend to show when the running major period, its sub-period, and
+        the sub-sub period connect with the houses of the matter. The highlighted
+        rows are running on the consultation date. Dates are day / month / year.
       </p>
       <div className="chips" style={{ marginBottom: "0.75rem" }}>
         <span className="chip">
           Major period <strong>{pack.dasha.md.lord}</strong>
         </span>
         <span className="chip">
-          Bhukti <strong>{pack.dasha.ad.lord}</strong>
+          Sub-period <strong>{pack.dasha.ad.lord}</strong>
         </span>
         <span className="chip">
-          Antara <strong>{pack.dasha.pd.lord}</strong>
+          Sub-sub period <strong>{pack.dasha.pd.lord}</strong>
         </span>
       </div>
       <div className="table-wrap">
@@ -220,26 +243,26 @@ export function DashaTable({ pack }: { pack: ChartPack }) {
           <tbody>
             {pack.dasha.mds.slice(0, 9).map((p) => (
               <tr key={`md-${p.start}`} className={isActive(p.start, p.end) ? "active" : ""}>
-                <td>Major</td>
+                <td>Major period</td>
                 <td>{p.lord}</td>
-                <td>{p.start.slice(0, 10)}</td>
-                <td>{p.end.slice(0, 10)}</td>
+                <td>{formatPeriodDate(p.start, pack.birth.tz)}</td>
+                <td>{formatPeriodDate(p.end, pack.birth.tz)}</td>
               </tr>
             ))}
             {pack.dasha.ads.map((p) => (
               <tr key={`ad-${p.start}`} className={isActive(p.start, p.end) ? "active" : ""}>
-                <td>Bhukti</td>
+                <td>Sub-period</td>
                 <td>{p.lord}</td>
-                <td>{p.start.slice(0, 10)}</td>
-                <td>{p.end.slice(0, 10)}</td>
+                <td>{formatPeriodDate(p.start, pack.birth.tz)}</td>
+                <td>{formatPeriodDate(p.end, pack.birth.tz)}</td>
               </tr>
             ))}
             {pack.dasha.pds.map((p) => (
               <tr key={`pd-${p.start}`} className={isActive(p.start, p.end) ? "active" : ""}>
-                <td>Antara</td>
+                <td>Sub-sub period</td>
                 <td>{p.lord}</td>
-                <td>{p.start.slice(0, 10)}</td>
-                <td>{p.end.slice(0, 10)}</td>
+                <td>{formatPeriodDate(p.start, pack.birth.tz)}</td>
+                <td>{formatPeriodDate(p.end, pack.birth.tz)}</td>
               </tr>
             ))}
           </tbody>
@@ -252,28 +275,37 @@ export function DashaTable({ pack }: { pack: ChartPack }) {
 export function PromiseTable({ pack }: { pack: ChartPack }) {
   return (
     <div className="promise-grid">
-      {pack.promise.map((p) => (
-        <article key={p.topic} className="promise-card">
-          <header>
-            <h4>{p.label}</h4>
-            <span className={`verdict ${p.verdict}`}>{verdictPlain(p.verdict)}</span>
-          </header>
-          <p>
-            Looks at houses {p.primaryHouses.join(", ")}. Cuspal sub-lords of these
-            houses should signify the same houses, and the running dasha lords
-            should also connect.
-          </p>
-          <ul>
-            <li>Cuspal support: {p.cslScore.toFixed(1)} / 3</li>
-            <li>Dasha permission: {p.dashaScore.toFixed(1)} / 3</li>
-            <li>Significator quality: {p.sigBonus.toFixed(1)} / 2</li>
-            <li>Overall evidence score: {p.score10.toFixed(1)} / 10</li>
-          </ul>
-          {p.topic === "health" ? (
-            <p className="note">Soft reference only — not a medical diagnosis.</p>
-          ) : null}
-        </article>
-      ))}
+      {pack.promise.map((p) => {
+        const reading = lifeReading(pack, p);
+        const focusHouse = FOCUS_HOUSE[p.topic] || p.primaryHouses[0];
+        const csl = pack.cuspalSublords[String(focusHouse)];
+        const focusSupported = Boolean(
+          csl && (pack.significators[csl] || []).includes(focusHouse),
+        );
+        return (
+          <article key={p.topic} className="promise-card">
+            <header>
+              <h4>{p.label}</h4>
+              <span className={`verdict ${p.verdict}`}>
+                {indicationLabel(p.verdict, focusSupported)}
+              </span>
+            </header>
+            <p>{reading.lead}</p>
+            <p>{reading.cuspal}</p>
+            <p>{reading.timing}</p>
+            <p className="note">{reading.caution}</p>
+            <details>
+              <summary>Calculation notes for the practitioner</summary>
+              <ul>
+                <li>Cuspal support: {p.cslScore.toFixed(1)} / 3</li>
+                <li>Period support: {p.dashaScore.toFixed(1)} / 3</li>
+                <li>Significator quality: {p.sigBonus.toFixed(1)} / 2</li>
+                <li>Overall evidence score: {p.score10.toFixed(1)} / 10</li>
+              </ul>
+            </details>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -283,9 +315,10 @@ export function RulingPlanetPanel({ pack }: { pack: ChartPack }) {
   return (
     <>
       <p className="lede">
-        Ruling planets are taken for the present moment at{" "}
-        <strong>{pack.consult.place}</strong>. They confirm whether the chart is
-        ready to speak on a question now.
+        Ruling planets are taken for {formatDob(pack.consult.date)} at{" "}
+        {formatTob(pack.consult.time)} in <strong>{pack.consult.place}</strong>.
+        They confirm whether the moment is ready to speak on a question. They
+        are not taken from the birth place.
       </p>
       <div className="chips">
         <span className="chip">Day lord <strong>{rp.dayLord}</strong></span>

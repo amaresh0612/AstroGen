@@ -48,6 +48,13 @@ select {
   min-height: 100vh;
   display: grid;
   grid-template-rows: auto 1fr;
+  padding-bottom: 1.5rem;
+}
+
+h2,
+h3,
+.section-title {
+  scroll-margin-top: 9rem;
 }
 
 .topbar {
@@ -451,8 +458,18 @@ table.data tr.active {
     grid-column: 1 / -1;
   }
   .topbar {
+    position: static;
     flex-direction: column;
     align-items: start;
+  }
+  h2,
+  h3,
+  .section-title {
+    scroll-margin-top: 11rem;
+  }
+  .chat-fab {
+    bottom: 0.7rem;
+    right: 0.7rem;
   }
 }
 
@@ -474,8 +491,9 @@ table.data tr.active {
 
 .cover-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1.4rem;
+  margin-bottom: 1rem;
 }
 
 .cover-grid h3 {
