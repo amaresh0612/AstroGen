@@ -64,6 +64,6 @@ export function computeRulingPlanets(
     moonSubLord: moon.subLord,
     rpList: uniquePreserve(ordered),
     asOf: local.toISO() || local.toString(),
-    note: "Computed for the current moment at the birth/prediction coordinates (client-side).",
+    note: "Taken for the present moment at the consultation city — not silently from the birth place.",
   };
 }

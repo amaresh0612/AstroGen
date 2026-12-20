@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { DateTime } from "luxon";
 import golden from "../../fixtures/golden_parity.json";
+import chennai from "../../fixtures/sample_chennai.json";
 import { buildChartFromGolden } from "../chart";
 import {
   getNakshatraAndPada,
@@ -10,10 +12,11 @@ import {
 } from "../math";
 import { significatorsFromStrength, computeSignificatorStrength } from "../significators";
 import { mahadashaTimeline, resolveVimshottari } from "../dasha";
-import { DateTime } from "luxon";
+
+const ALL_CHARTS = [...golden, chennai];
 
 describe("KP pure math vs Python golden longitudes", () => {
-  for (const [idx, chart] of golden.entries()) {
+  for (const [idx, chart] of ALL_CHARTS.entries()) {
     const label = `chart ${idx + 1} (${chart.meta.name})`;
 
     it(`${label}: planet sign/nakshatra/star/sub/house match`, () => {
@@ -54,6 +57,7 @@ describe("KP pure math vs Python golden longitudes", () => {
     it(`${label}: significators from rebuilt pack match golden`, () => {
       const birth = {
         name: String(chart.meta.name),
+        gender: "",
         date: String(chart.meta.dob).slice(0, 10),
         time: String(chart.meta.tob).slice(0, 5),
         place: String(chart.meta.place),

@@ -21,7 +21,7 @@ export function ChatDrawer({ pack, open, onToggle }: Props) {
     {
       role: "assistant",
       content:
-        "Offline KP Q&A is ready. Ask about dasha, career, marriage, wealth, significators, or ruling planets. Optionally add an OpenAI key for richer narrative answers.",
+        "Ask in plain language — for example, “What is the running dasha?” or “How does the chart look for marriage?” Answers stay with this chart. An OpenAI key is optional.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -142,16 +142,16 @@ export function ChatDrawer({ pack, open, onToggle }: Props) {
         onClick={onToggle}
         aria-expanded={open}
       >
-        {open ? "Close chat" : "KP Chat"}
+        {open ? "Close" : "Ask about this chart"}
       </button>
       <aside className={`chat-drawer ${open ? "open" : ""}`} aria-hidden={!open}>
         <header className="chat-head">
           <div>
-            <h2>KP Assistant</h2>
+            <h2>Consultation notes</h2>
             <p>
               {pack
-                ? `Grounded in ${pack.birth.name}'s pack · ${pack.dasha.md.lord}/${pack.dasha.ad.lord}/${pack.dasha.pd.lord}`
-                : "Waiting for a generated chart"}
+                ? `${pack.birth.name} · running ${pack.dasha.md.lord} / ${pack.dasha.ad.lord} / ${pack.dasha.pd.lord}`
+                : "Prepare a birth chart first"}
             </p>
           </div>
           <button type="button" className="ghost" onClick={onToggle}>
@@ -161,12 +161,12 @@ export function ChatDrawer({ pack, open, onToggle }: Props) {
 
         <div className="chat-settings">
           <label>
-            OpenAI key (optional, local only)
+            Optional OpenAI key (stays on this device)
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-… stored in localStorage"
+              placeholder="Leave blank to use the built-in answers"
               autoComplete="off"
             />
           </label>

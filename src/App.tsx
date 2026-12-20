@@ -1,87 +1,133 @@
 import { useMemo, useState } from "react";
 import { ChatDrawer } from "./chat/ChatDrawer";
 import {
+  ChartCover,
   DashaTable,
   HouseTable,
   PlanetTable,
   PromiseTable,
   RulingPlanetPanel,
   SignificatorTable,
+  TransitTable,
 } from "./components/ChartTables";
-import { buildChart, type BirthInput, type ChartPack } from "./kp/chart";
+import { SouthIndianChart } from "./components/SouthIndianChart";
+import {
+  buildChart,
+  type BirthInput,
+  type ChartPack,
+  type ConsultInput,
+} from "./kp/chart";
 import { SAMPLE_PROFILES } from "./kp/samples";
 import { geocodePlace } from "./lib/geocode";
 import { downloadKpJson, downloadKpPdf } from "./pdf/exportPdf";
 
 const emptyBirth: BirthInput = {
   name: "",
-  date: "1992-03-15",
-  time: "10:30",
-  place: "Hyderabad, India",
-  lat: 17.385,
-  lng: 78.4867,
-  tz: "Asia/Kolkata",
+  gender: "",
+  date: "",
+  time: "",
+  place: "",
+  lat: Number.NaN,
+  lng: Number.NaN,
+  tz: "",
+};
+
+const emptyConsult: ConsultInput = {
+  place: "",
+  lat: Number.NaN,
+  lng: Number.NaN,
+  tz: "",
 };
 
 export default function App() {
   const [birth, setBirth] = useState<BirthInput>(emptyBirth);
+  const [consult, setConsult] = useState<ConsultInput>(emptyConsult);
   const [pack, setPack] = useState<ChartPack | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [status, setStatus] = useState<string>("");
-  const [error, setError] = useState<string>("");
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const summary = useMemo(() => {
     if (!pack) return null;
-    return `${pack.birth.name || "Chart"} · MD ${pack.dasha.md.lord} / AD ${pack.dasha.ad.lord} / PD ${pack.dasha.pd.lord} · source ${pack.source}`;
+    return `${pack.birth.name} · Lagna ${pack.houses["1"].sign} · Moon in ${pack.planets.Moon.nakshatra} · Running ${pack.dasha.md.lord}–${pack.dasha.ad.lord}–${pack.dasha.pd.lord}`;
   }, [pack]);
 
-  function update<K extends keyof BirthInput>(key: K, value: BirthInput[K]) {
+  function updateBirth<K extends keyof BirthInput>(key: K, value: BirthInput[K]) {
     setBirth((b) => ({ ...b, [key]: value }));
   }
 
-  async function onGeocode() {
-    setError("");
-    setStatus("Looking up place via OpenStreetMap Nominatim…");
-    setBusy(true);
-    try {
-      const geo = await geocodePlace(birth.place);
-      if (!geo) throw new Error("Place not found. Try a clearer city name or set lat/lon manually.");
-      setBirth((b) => ({
-        ...b,
-        place: geo.displayName.split(",").slice(0, 3).join(","),
-        lat: Number(geo.lat.toFixed(6)),
-        lng: Number(geo.lng.toFixed(6)),
-        tz: geo.tz,
-      }));
-      setStatus(`Resolved ${geo.displayName} → ${geo.tz}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Geocode failed");
-      setStatus("");
-    } finally {
-      setBusy(false);
+  async function resolveBirthPlace() {
+    const geo = await geocodePlace(birth.place);
+    if (!geo) {
+      throw new Error(
+        "Could not find that birth place. Add the state or country, or open Advanced and enter latitude and longitude.",
+      );
     }
+    const next = {
+      ...birth,
+      place: geo.displayName.split(",").slice(0, 3).join(","),
+      lat: Number(geo.lat.toFixed(6)),
+      lng: Number(geo.lng.toFixed(6)),
+      tz: geo.tz,
+    };
+    setBirth(next);
+    return next;
   }
 
-  function onGenerate() {
+  async function resolveConsultPlace(place: string) {
+    const geo = await geocodePlace(place);
+    if (!geo) {
+      throw new Error(
+        "Could not find the current city. Enter the city you are in now — this is required for ruling planets.",
+      );
+    }
+    const next = {
+      place: geo.displayName.split(",").slice(0, 3).join(","),
+      lat: Number(geo.lat.toFixed(6)),
+      lng: Number(geo.lng.toFixed(6)),
+      tz: geo.tz,
+    };
+    setConsult(next);
+    return next;
+  }
+
+  async function onGenerate() {
     setError("");
     setBusy(true);
     try {
-      if (!birth.date || !birth.time) throw new Error("Date and time are required.");
-      if (!Number.isFinite(birth.lat) || !Number.isFinite(birth.lng)) {
-        throw new Error("Latitude and longitude are required.");
+      if (!birth.name.trim()) throw new Error("Please enter the native’s name.");
+      if (!birth.date) throw new Error("Please enter the date of birth.");
+      if (!birth.time) throw new Error("Please enter the time of birth.");
+      if (!birth.place.trim()) throw new Error("Please enter the place of birth.");
+      if (!consult.place.trim()) {
+        throw new Error(
+          "Please enter the current city (where the native is now). Birth place is only for the natal chart.",
+        );
       }
-      const next = buildChart({
-        ...birth,
-        name: birth.name.trim() || "Native",
-      });
+
+      setStatus("Finding birth place and current city…");
+      let natal = birth;
+      if (!Number.isFinite(natal.lat) || !natal.tz) {
+        natal = await resolveBirthPlace();
+      }
+      let nowPlace = consult;
+      if (!Number.isFinite(nowPlace.lat) || !nowPlace.tz) {
+        nowPlace = await resolveConsultPlace(consult.place);
+      }
+
+      const next = buildChart(
+        { ...natal, name: natal.name.trim() },
+        nowPlace,
+      );
       setPack(next);
       setStatus(
-        `Chart ready (${next.source}). Ayanamsa ${next.ayanamsa.toFixed(4)}° Lahiri.`,
+        `Chart prepared for ${next.birth.name}. Consultation city: ${next.consult.place}.`,
       );
-      setChatOpen(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Chart generation failed");
+      setError(e instanceof Error ? e.message : "Could not prepare the chart.");
+      setStatus("");
     } finally {
       setBusy(false);
     }
@@ -91,12 +137,12 @@ export default function App() {
     const sample = SAMPLE_PROFILES.find((s) => s.id === id);
     if (!sample) return;
     setBirth(sample.birth);
+    setConsult(sample.consult);
     setPack(sample.pack);
     setError("");
     setStatus(
-      `Loaded ${sample.label} from Python Swiss Ephemeris golden fixture (exact KP parity source).`,
+      `Opened a demonstration chart for ${sample.birth.place}. These sample details are fictional.`,
     );
-    setChatOpen(true);
   }
 
   return (
@@ -107,23 +153,18 @@ export default function App() {
             Astro<span>Gen</span>
           </h1>
           <p className="tagline">
-            Static KP workspace · client-side engine · evidence PDF · offline chat
+            Krishnamurti Paddhati birth charts, dasha timing, and a clear consultation report
           </p>
-        </div>
-        <div className="chips">
-          <span className="chip">Lahiri ayanamsa</span>
-          <span className="chip">Placidus cusps</span>
-          <span className="chip">Always-on static</span>
         </div>
       </header>
 
       <main className={`workspace ${chatOpen ? "chat-open" : ""}`}>
         <section className="panel">
-          <h2>Data Generation & KP Analysis</h2>
+          <h2>Birth details</h2>
           <p className="lede">
-            Enter birth details, resolve place with free Nominatim geocoding, then generate
-            a full KP pack in the browser. Sample profiles use locked Python Swiss Ephemeris
-            fixtures for exact parity demos.
+            Enter the native’s particulars as you would for a sitting. Birth place
+            builds the natal chart. Current city is used for today’s ruling planets
+            and must be filled separately.
           </p>
 
           <div className="form-grid">
@@ -132,74 +173,126 @@ export default function App() {
               <input
                 id="name"
                 value={birth.name}
-                onChange={(e) => update("name", e.target.value)}
-                placeholder="Client name"
+                onChange={(e) => updateBirth("name", e.target.value)}
+                placeholder="Full name"
               />
             </div>
             <div className="field">
-              <label htmlFor="date">Date</label>
+              <label htmlFor="gender">Gender</label>
+              <select
+                id="gender"
+                value={birth.gender}
+                onChange={(e) => updateBirth("gender", e.target.value)}
+              >
+                <option value="">Select</option>
+                <option>Male</option>
+                <option>Female</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="date">Date of birth</label>
               <input
                 id="date"
                 type="date"
                 value={birth.date}
-                onChange={(e) => update("date", e.target.value)}
+                onChange={(e) => updateBirth("date", e.target.value)}
               />
             </div>
             <div className="field">
-              <label htmlFor="time">Time</label>
+              <label htmlFor="time">Time of birth</label>
               <input
                 id="time"
                 type="time"
                 value={birth.time}
-                onChange={(e) => update("time", e.target.value)}
+                onChange={(e) => updateBirth("time", e.target.value)}
               />
             </div>
             <div className="field wide">
-              <label htmlFor="place">Place</label>
+              <label htmlFor="place">Place of birth</label>
               <input
                 id="place"
                 value={birth.place}
-                onChange={(e) => update("place", e.target.value)}
-                placeholder="City, region, country"
+                onChange={(e) =>
+                  setBirth((b) => ({
+                    ...b,
+                    place: e.target.value,
+                    lat: Number.NaN,
+                    lng: Number.NaN,
+                    tz: "",
+                  }))
+                }
+                placeholder="City, state, country — e.g. Hyderabad, Telangana, India"
               />
             </div>
-            <div className="field">
-              <label htmlFor="tz">Timezone</label>
+            <div className="field wide">
+              <label htmlFor="consult">Current city (where the native is now)</label>
               <input
-                id="tz"
-                value={birth.tz}
-                onChange={(e) => update("tz", e.target.value)}
-                placeholder="Asia/Kolkata"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="lat">Latitude</label>
-              <input
-                id="lat"
-                type="number"
-                step="0.000001"
-                value={birth.lat}
-                onChange={(e) => update("lat", Number(e.target.value))}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="lng">Longitude</label>
-              <input
-                id="lng"
-                type="number"
-                step="0.000001"
-                value={birth.lng}
-                onChange={(e) => update("lng", Number(e.target.value))}
+                id="consult"
+                value={consult.place}
+                onChange={(e) =>
+                  setConsult({
+                    place: e.target.value,
+                    lat: Number.NaN,
+                    lng: Number.NaN,
+                    tz: "",
+                  })
+                }
+                placeholder="Required — e.g. Bengaluru, Karnataka, India"
               />
             </div>
           </div>
 
+          <p className="hint">
+            Time of birth should be the local clock time at the birth place. If the
+            birth time is approximate, treat house cusps with extra care.
+          </p>
+
+          <button
+            type="button"
+            className="linkish"
+            onClick={() => setShowAdvanced((v) => !v)}
+          >
+            {showAdvanced ? "Hide advanced coordinates" : "Advanced: latitude, longitude, timezone"}
+          </button>
+
+          {showAdvanced ? (
+            <div className="form-grid" style={{ marginTop: "0.75rem" }}>
+              <div className="field">
+                <label htmlFor="lat">Birth latitude</label>
+                <input
+                  id="lat"
+                  type="number"
+                  step="0.000001"
+                  value={Number.isFinite(birth.lat) ? birth.lat : ""}
+                  onChange={(e) => updateBirth("lat", Number(e.target.value))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="lng">Birth longitude</label>
+                <input
+                  id="lng"
+                  type="number"
+                  step="0.000001"
+                  value={Number.isFinite(birth.lng) ? birth.lng : ""}
+                  onChange={(e) => updateBirth("lng", Number(e.target.value))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="tz">Birth timezone</label>
+                <input
+                  id="tz"
+                  value={birth.tz}
+                  onChange={(e) => updateBirth("tz", e.target.value)}
+                  placeholder="Asia/Kolkata"
+                />
+              </div>
+            </div>
+          ) : null}
+
           <div className="actions">
-            <button type="button" className="primary" disabled={busy} onClick={onGenerate}>
-              Generate KP Chart
-            </button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => void onGeocode()}>
-              Geocode place
+            <button type="button" className="primary" disabled={busy} onClick={() => void onGenerate()}>
+              Prepare KP chart
             </button>
             {SAMPLE_PROFILES.map((s) => (
               <button
@@ -217,7 +310,7 @@ export default function App() {
               disabled={!pack}
               onClick={() => pack && downloadKpPdf(pack)}
             >
-              Download PDF
+              Download consultation PDF
             </button>
             <button
               type="button"
@@ -225,7 +318,7 @@ export default function App() {
               disabled={!pack}
               onClick={() => pack && downloadKpJson(pack)}
             >
-              Export JSON pack
+              Download chart data
             </button>
           </div>
 
@@ -237,38 +330,80 @@ export default function App() {
         {pack ? (
           <>
             <section className="panel">
+              <ChartCover pack={pack} />
               <div className="section-title">
-                <h3>Planet Table</h3>
+                <h3>Birth chart (South Indian)</h3>
               </div>
+              <p className="lede">
+                Signs stay fixed; houses move with the Lagna. This is the rasi
+                picture used in most South Indian sittings.
+              </p>
+              <SouthIndianChart pack={pack} />
+            </section>
+
+            <section className="panel">
+              <div className="section-title">
+                <h3>Planetary positions</h3>
+              </div>
+              <p className="lede">
+                Each planet is read by sign, birth star, and KP sub-lord. The
+                sub-lord is the deciding factor in Krishnamurti Paddhati.
+              </p>
               <PlanetTable pack={pack} />
               <div className="section-title">
-                <h3>House Cusps</h3>
+                <h3>House cusps and cuspal sub-lords</h3>
               </div>
+              <p className="lede">
+                In KP, the promise of a matter is judged first from the sub-lord of
+                the house cusp — not from the sign alone.
+              </p>
               <HouseTable pack={pack} />
             </section>
 
             <section className="panel">
               <div className="section-title">
-                <h3>KP Significators</h3>
+                <h3>Significators</h3>
               </div>
+              <p className="lede">
+                A planet can give a house if it occupies it, owns it, or sits in the
+                star of a planet that occupies or owns it. Stronger links appear first.
+              </p>
               <SignificatorTable pack={pack} />
-              <div className="section-title">
-                <h3>Ruling Planets</h3>
-              </div>
-              <RulingPlanetPanel pack={pack} />
             </section>
 
             <section className="panel">
               <div className="section-title">
-                <h3>Vimshottari Dasha / Bhukti / Antara</h3>
+                <h3>Running dasha</h3>
               </div>
               <DashaTable pack={pack} />
             </section>
 
             <section className="panel">
               <div className="section-title">
-                <h3>Promise & Denial Analysis</h3>
+                <h3>Ruling planets for this moment</h3>
               </div>
+              <RulingPlanetPanel pack={pack} />
+            </section>
+
+            <section className="panel">
+              <div className="section-title">
+                <h3>Current transits over the natal houses</h3>
+              </div>
+              <p className="lede">
+                Transits confirm timing; they do not replace the natal promise.
+                Houses below are counted on the natal Placidus cusps.
+              </p>
+              <TransitTable pack={pack} />
+            </section>
+
+            <section className="panel">
+              <div className="section-title">
+                <h3>Life areas — promise in the chart</h3>
+              </div>
+              <p className="lede">
+                These notes summarise chart support for each area. They are
+                indications for discussion, not guaranteed outcomes.
+              </p>
               <PromiseTable pack={pack} />
             </section>
           </>

@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { ChartPack } from "../kp/chart";
 import { PLANETS } from "../kp/constants";
+import { HOUSE_MEANING, verdictPlain } from "../kp/plain";
 
 export function downloadKpPdf(pack: ChartPack): void {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -10,24 +11,34 @@ export function downloadKpPdf(pack: ChartPack): void {
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text("AstroGen · KP Calculation & Evidence Report", margin, y);
-  y += 22;
+  doc.text("AstroGen  ·  KP Consultation Report", margin, y);
+  y += 20;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text(
-    `${pack.birth.name} · ${pack.birth.date} ${pack.birth.time} · ${pack.birth.place}`,
+    `${pack.birth.name}${pack.birth.gender ? "  ·  " + pack.birth.gender : ""}`,
     margin,
     y,
   );
   y += 14;
   doc.text(
-    `Lat ${pack.birth.lat}, Lng ${pack.birth.lng} · TZ ${pack.birth.tz} · Ayanamsa ${pack.ayanamsa.toFixed(4)}° Lahiri · Source ${pack.source}`,
+    `Date of birth: ${pack.birth.date.split("-").reverse().join("/")}    Time of birth: ${pack.birth.time}`,
+    margin,
+    y,
+  );
+  y += 14;
+  doc.text(`Place of birth: ${pack.birth.place}`, margin, y);
+  y += 14;
+  doc.text(`Current city (consultation): ${pack.consult.place}`, margin, y);
+  y += 14;
+  doc.text(
+    `Lagna: ${pack.houses["1"].sign}    Moon: ${pack.planets.Moon.sign}, ${pack.planets.Moon.nakshatra} pada ${pack.planets.Moon.pada}`,
     margin,
     y,
   );
   y += 14;
   doc.text(
-    `Active dasha: MD ${pack.dasha.md.lord} / AD ${pack.dasha.ad.lord} / PD ${pack.dasha.pd.lord}`,
+    `Running dasha: ${pack.dasha.md.lord} / ${pack.dasha.ad.lord} / ${pack.dasha.pd.lord}`,
     margin,
     y,
   );
@@ -35,92 +46,74 @@ export function downloadKpPdf(pack: ChartPack): void {
 
   autoTable(doc, {
     startY: y,
-    head: [["Planet", "Lon", "Sign", "Nak", "Pada", "Star", "Sub", "SSL", "R", "H"]],
+    head: [["Planet", "Sign", "Birth star", "Pada", "Star lord", "Sub lord", "House", "Motion"]],
     body: PLANETS.map((p) => {
       const row = pack.planets[p];
       return [
         p,
-        row.longitude.toFixed(4),
         row.sign,
         row.nakshatra,
         String(row.pada),
         row.starLord,
         row.subLord,
-        row.subSubLord,
-        row.retrograde ? "R" : "",
         String(row.house),
+        row.retrograde ? "Retrograde" : "Direct",
       ];
     }),
     styles: { fontSize: 8, cellPadding: 3 },
-    headStyles: { fillColor: [60, 48, 36] },
+    headStyles: { fillColor: [27, 48, 57] },
   });
 
-  // @ts-expect-error lastAutoTable injected by plugin
+  // @ts-expect-error plugin field
   y = (doc.lastAutoTable?.finalY || y) + 16;
   doc.setFont("helvetica", "bold");
-  doc.text("House Cusps", margin, y);
+  doc.text("House cusps and cuspal sub-lords", margin, y);
   y += 8;
 
   autoTable(doc, {
     startY: y,
-    head: [["H", "Cusp", "Sign", "Star", "Sub", "SSL"]],
+    head: [["House", "Matter", "Sign", "Star lord", "Cuspal sub-lord"]],
     body: Array.from({ length: 12 }, (_, i) => {
       const h = pack.houses[String(i + 1)];
-      return [
-        String(i + 1),
-        h.cuspDegree.toFixed(4),
-        h.sign,
-        h.starLord,
-        h.subLord,
-        h.subSubLord,
-      ];
+      return [String(i + 1), HOUSE_MEANING[i + 1], h.sign, h.starLord, h.subLord];
     }),
     styles: { fontSize: 8, cellPadding: 3 },
-    headStyles: { fillColor: [60, 48, 36] },
-  });
-
-  // @ts-expect-error lastAutoTable
-  y = (doc.lastAutoTable?.finalY || y) + 16;
-  doc.setFont("helvetica", "bold");
-  doc.text("Promise & Denial (evidence scores)", margin, y);
-  y += 8;
-
-  autoTable(doc, {
-    startY: y,
-    head: [["Topic", "Verdict", "Score", "Houses", "CSL", "Dasha", "Sig"]],
-    body: pack.promise.map((p) => [
-      p.label,
-      p.verdict,
-      String(p.score10),
-      p.primaryHouses.join(","),
-      String(p.cslScore),
-      String(p.dashaScore),
-      String(p.sigBonus),
-    ]),
-    styles: { fontSize: 8, cellPadding: 3 },
-    headStyles: { fillColor: [60, 48, 36] },
+    headStyles: { fillColor: [27, 48, 57] },
   });
 
   doc.addPage();
   y = 48;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.text("Significators & Ruling Planets", margin, y);
-  y += 16;
+  doc.text("Significators", margin, y);
+  y += 10;
+  autoTable(doc, {
+    startY: y,
+    head: [["Planet", "Houses signified"]],
+    body: PLANETS.map((p) => [p, (pack.significators[p] || []).join(", ")]),
+    styles: { fontSize: 8, cellPadding: 3 },
+    headStyles: { fillColor: [27, 48, 57] },
+  });
+
+  // @ts-expect-error plugin field
+  y = (doc.lastAutoTable?.finalY || y) + 16;
+  doc.text("Life-area indications", margin, y);
+  y += 8;
+  autoTable(doc, {
+    startY: y,
+    head: [["Area", "Indication", "Score / 10"]],
+    body: pack.promise.map((p) => [p.label, verdictPlain(p.verdict), String(p.score10)]),
+    styles: { fontSize: 8, cellPadding: 3 },
+    headStyles: { fillColor: [27, 48, 57] },
+  });
+
+  // @ts-expect-error plugin field
+  y = (doc.lastAutoTable?.finalY || y) + 16;
+  const rp = pack.rulingPlanets;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  for (const p of PLANETS) {
-    doc.text(`${p}: ${(pack.significators[p] || []).join(", ")}`, margin, y);
-    y += 12;
-    if (y > 750) {
-      doc.addPage();
-      y = 48;
-    }
-  }
-  y += 8;
-  const rp = pack.rulingPlanets;
   doc.text(
-    `RP: ${rp.rpList.join(", ")} · Day ${rp.dayLord} · Asc ${rp.ascSignLord}/${rp.ascStarLord}/${rp.ascSubLord} · Moon ${rp.moonSignLord}/${rp.moonStarLord}/${rp.moonSubLord}`,
+    `Ruling planets at ${pack.consult.place}: ${rp.rpList.join(", ")}. Day lord ${rp.dayLord}.`,
     margin,
     y,
     { maxWidth: 515 },
@@ -128,7 +121,7 @@ export function downloadKpPdf(pack: ChartPack): void {
   y += 28;
   doc.setFontSize(8);
   doc.text(
-    "Entertainment / guidance only. No medical, legal, or financial guarantees. PDF is a calculation & evidence report — not a narrative prediction.",
+    "For guidance and study only. This report does not give medical, legal, or financial guarantees. Indications describe chart support and timing windows, not certain events.",
     margin,
     y,
     { maxWidth: 515 },
@@ -145,7 +138,7 @@ export function downloadKpJson(pack: ChartPack): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `AstroGen_KP_Pack_${pack.birth.name.replace(/[^\w.-]+/g, "_") || "chart"}.json`;
+  a.download = `AstroGen_KP_${pack.birth.name.replace(/[^\w.-]+/g, "_") || "chart"}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }

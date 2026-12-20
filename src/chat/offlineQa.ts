@@ -9,31 +9,31 @@ function mentions(q: string, words: string[]): boolean {
 /** Deterministic offline KP Q&A grounded in the current chart pack. */
 export function answerOffline(question: string, pack: ChartPack | null): string {
   if (!pack) {
-    return "Generate a KP chart first. I answer from the computed pack (dasha, significators, ruling planets, promise scores).";
+    return "Please prepare a birth chart first. Then I can speak about the running dasha, career, marriage, wealth, and the ruling planets for today.";
   }
   const q = question.trim();
-  if (!q) return "Ask about dasha, career, marriage, wealth, significators, ruling planets, or promise/denial.";
+  if (!q) return "Ask about the running dasha, career, marriage, wealth, or today’s ruling planets.";
 
   const { dasha, rulingPlanets, promise, significators, planets, cuspalSublords } = pack;
 
   if (mentions(q, ["dasha", "bhukti", "antara", "md", "ad", "pd", "period"])) {
     return [
-      "**Active Vimshottari (from this pack)**",
-      `- MD (Maha): **${dasha.md.lord}** (${dasha.md.start.slice(0, 10)} → ${dasha.md.end.slice(0, 10)})`,
-      `- AD (Bhukti): **${dasha.ad.lord}** (${dasha.ad.start.slice(0, 10)} → ${dasha.ad.end.slice(0, 10)})`,
-      `- PD (Antara): **${dasha.pd.lord}** (${dasha.pd.start.slice(0, 10)} → ${dasha.pd.end.slice(0, 10)})`,
+      "**Running dasha for this native**",
+      `- Major period: **${dasha.md.lord}** (${dasha.md.start.slice(0, 10)} to ${dasha.md.end.slice(0, 10)})`,
+      `- Bhukti: **${dasha.ad.lord}** (${dasha.ad.start.slice(0, 10)} to ${dasha.ad.end.slice(0, 10)})`,
+      `- Antara: **${dasha.pd.lord}** (${dasha.pd.start.slice(0, 10)} to ${dasha.pd.end.slice(0, 10)})`,
       "",
-      "Timing windows are evidence for interpretation — not guarantees.",
+      "These periods show when a matter can ripen. They are not a guarantee of a particular event.",
     ].join("\n");
   }
 
   if (mentions(q, ["ruling", "rp", "horary", "day lord"])) {
     return [
-      "**Ruling Planets (current moment)**",
+      "**Ruling planets for this moment**",
       `- Day lord: ${rulingPlanets.dayLord}`,
-      `- Asc: sign ${rulingPlanets.ascSignLord} · star ${rulingPlanets.ascStarLord} · sub ${rulingPlanets.ascSubLord}`,
-      `- Moon: sign ${rulingPlanets.moonSignLord} · star ${rulingPlanets.moonStarLord} · sub ${rulingPlanets.moonSubLord}`,
-      `- RP list: ${rulingPlanets.rpList.join(", ")}`,
+      `- Ascendant: sign lord ${rulingPlanets.ascSignLord}, star lord ${rulingPlanets.ascStarLord}, sub lord ${rulingPlanets.ascSubLord}`,
+      `- Moon: sign lord ${rulingPlanets.moonSignLord}, star lord ${rulingPlanets.moonStarLord}, sub lord ${rulingPlanets.moonSubLord}`,
+      `- Combined list: ${rulingPlanets.rpList.join(", ")}`,
       "",
       rulingPlanets.note,
     ].join("\n");

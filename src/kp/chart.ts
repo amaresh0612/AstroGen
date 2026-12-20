@@ -16,8 +16,16 @@ import { computeRulingPlanets, type RulingPlanets } from "./rulingPlanets";
 
 export interface BirthInput {
   name: string;
+  gender: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
+  place: string;
+  lat: number;
+  lng: number;
+  tz: string;
+}
+
+export interface ConsultInput {
   place: string;
   lat: number;
   lng: number;
@@ -28,7 +36,12 @@ export interface ChartPack {
   schemaVersion: string;
   generatedAt: string;
   birth: BirthInput;
+  consult: ConsultInput;
   ayanamsa: number;
+  transits: Record<
+    string,
+    { longitude: number; sign: string; nakshatra: string; starLord: string; subLord: string; house: number }
+  >;
   source: "ephemeris" | "golden-fixture";
   planets: Record<string, PlanetPoint & { retrograde: boolean; degree: string; nakshatra: string; pada: number; subLord: string; subSubLord: string }>;
   houses: Record<string, HousePoint & { nakshatra: string; pada: number; subSubLord: string; degree: string }>;
@@ -54,6 +67,7 @@ function buildFromSidereal(
   cuspDegrees: number[],
   ayanamsa: number,
   source: ChartPack["source"],
+  consult: ConsultInput,
   query = DateTime.now(),
 ): ChartPack {
   let planetsRaw: Record<string, PlanetPoint> = {};
@@ -123,7 +137,26 @@ function buildFromSidereal(
     };
   }
 
-  const rulingPlanets = computeRulingPlanets(query, birth.lat, birth.lng, birth.tz);
+  const rulingPlanets = computeRulingPlanets(
+    query,
+    consult.lat,
+    consult.lng,
+    consult.tz,
+  );
+  const nowEph = computeEphemeris(query.toUTC(), consult.lat, consult.lng);
+  const transits: ChartPack["transits"] = {};
+  for (const name of ["Jupiter", "Saturn", "Rahu", "Ketu", "Mars", "Sun", "Moon"] as const) {
+    const lon = nowEph.planets[name].sidereal;
+    const ann = annotateLongitude(lon);
+    transits[name] = {
+      longitude: ann.longitude,
+      sign: ann.sign,
+      nakshatra: ann.nakshatra,
+      starLord: ann.starLord,
+      subLord: ann.subLord,
+      house: houseFromLongitude(lon, cuspDegrees),
+    };
+  }
   const promise = computeAllTopics(
     PRIMARY_TOPICS,
     cuspalSublords,
@@ -138,8 +171,10 @@ function buildFromSidereal(
     schemaVersion: "static-web-3.0",
     generatedAt: DateTime.utc().toISO() || new Date().toISOString(),
     birth,
+    consult,
     ayanamsa,
     source,
+    transits,
     planets,
     houses,
     cuspalSublords,
@@ -159,7 +194,7 @@ function buildFromSidereal(
   };
 }
 
-export function buildChart(birth: BirthInput): ChartPack {
+export function buildChart(birth: BirthInput, consult: ConsultInput): ChartPack {
   const birthLocal = DateTime.fromISO(`${birth.date}T${birth.time}`, {
     zone: birth.tz,
   });
@@ -178,6 +213,7 @@ export function buildChart(birth: BirthInput): ChartPack {
     eph.cuspsSidereal,
     eph.ayanamsa,
     "ephemeris",
+    consult,
   );
 }
 
@@ -190,6 +226,7 @@ export function buildChartFromGolden(input: {
     { longitude: number; retrograde?: boolean }
   >;
   houses: Record<string, { cusp_degree: number }>;
+  consult?: ConsultInput;
 }): ChartPack {
   const cuspDegrees = Array.from({ length: 12 }, (_, i) =>
     Number(input.houses[String(i + 1)].cusp_degree),
@@ -211,5 +248,11 @@ export function buildChartFromGolden(input: {
     cuspDegrees,
     input.ayanamsa ?? 23.75,
     "golden-fixture",
+    input.consult ?? {
+      place: input.birth.place,
+      lat: input.birth.lat,
+      lng: input.birth.lng,
+      tz: input.birth.tz,
+    },
   );
 }
