@@ -102,7 +102,7 @@ export function ChatDrawer({ pack, open, onToggle }: Props) {
             {
               role: "system",
               content:
-                "You are AstroGen, a KP Vedic astrology assistant. Use ONLY the supplied KP pack JSON as evidence. Cite houses, CSL, significators, and dasha. No medical/legal/financial guarantees. Prefer bullets.",
+                "You are AstroGen, a KP consultation assistant speaking to a client. Use ONLY the supplied chart JSON. Write in plain language. Name the house, its cuspal sub-lord, and the running periods when they matter. Say date of birth, not date. Do not use London or any place that is not in the chart. No medical, legal, or financial guarantees. Prefer short paragraphs.",
             },
             {
               role: "user",
@@ -136,14 +136,6 @@ export function ChatDrawer({ pack, open, onToggle }: Props) {
 
   return (
     <>
-      <button
-        type="button"
-        className={`chat-fab ${open ? "open" : ""}`}
-        onClick={onToggle}
-        aria-expanded={open}
-      >
-        {open ? "Close" : "Ask about this chart"}
-      </button>
       <aside className={`chat-drawer ${open ? "open" : ""}`} aria-hidden={!open}>
         <header className="chat-head">
           <div>

@@ -76,16 +76,22 @@ function tropicalLongitude(body: Astronomy.Body, time: Astronomy.AstroTime): num
   return norm360(ecl.elon);
 }
 
-/** Mean lunar node (Rahu) — sufficient for KP tables; Ketu = Rahu+180. */
-function meanNodeTropical(jd: number): number {
-  const T = (jd - 2451545.0) / 36525.0;
-  const omega =
-    125.0445479 -
-    1934.1362891 * T +
-    0.0020754 * T * T +
-    (T * T * T) / 467441 -
-    (T * T * T * T) / 60616000;
-  return norm360(omega);
+/**
+ * True lunar ascending node (Rahu) in tropical ecliptic longitude.
+ *
+ * Matches Swiss Ephemeris `swe.TRUE_NODE` by taking the osculating ascending
+ * node of the Moon's geocentric state in the true ecliptic of date (ECT).
+ * Mean-node formulas disagree by up to ~1°56′ and flip KP sub-lords.
+ */
+export function trueNodeTropical(time: Astronomy.AstroTime): number {
+  const state = Astronomy.GeoMoonState(time);
+  const ecliptic = Astronomy.RotateState(
+    Astronomy.Rotation_EQJ_ECT(time),
+    state,
+  );
+  const hx = ecliptic.y * ecliptic.vz - ecliptic.z * ecliptic.vy;
+  const hy = ecliptic.z * ecliptic.vx - ecliptic.x * ecliptic.vz;
+  return norm360((Math.atan2(hx, -hy) * 180) / Math.PI);
 }
 
 function isRetrograde(body: Astronomy.Body, time: Astronomy.AstroTime): boolean {
@@ -100,84 +106,113 @@ function isRetrograde(body: Astronomy.Body, time: Astronomy.AstroTime): boolean 
   return d < 0;
 }
 
-/** Sidereal time / RAMC helpers for Placidus */
-function gmstDeg(jd: number): number {
-  const T = (jd - 2451545.0) / 36525.0;
-  let st =
-    280.46061837 +
-    360.98564736629 * (jd - 2451545.0) +
-    0.000387933 * T * T -
-    (T * T * T) / 38710000;
-  return norm360(st);
+function ramcAndObliquity(
+  time: Astronomy.AstroTime,
+  lng: number,
+): { ramc: number; eps: number } {
+  const gastDeg = Astronomy.SiderealTime(time) * 15;
+  return {
+    ramc: norm360(gastDeg + lng),
+    eps: Astronomy.e_tilt(time).tobl,
+  };
 }
 
-function obliquity(jd: number): number {
-  const T = (jd - 2451545.0) / 36525.0;
-  return 23.439291 - 0.0130042 * T;
-}
-
-function ascendantTropical(jd: number, lat: number, lng: number): number {
-  const ramc = norm360(gmstDeg(jd) + lng);
-  const eps = (obliquity(jd) * Math.PI) / 180;
+function ascendantTropical(ramc: number, lat: number, eps: number): number {
+  const epsRad = (eps * Math.PI) / 180;
   const ramcRad = (ramc * Math.PI) / 180;
   const latRad = (lat * Math.PI) / 180;
-  const y = -Math.cos(ramcRad);
-  const x =
-    Math.sin(ramcRad) * Math.cos(eps) +
-    Math.tan(latRad) * Math.sin(eps);
-  let asc = (Math.atan2(y, x) * 180) / Math.PI;
-  return norm360(asc);
-}
-
-function mcTropical(jd: number, lng: number): number {
-  const ramc = norm360(gmstDeg(jd) + lng);
-  const eps = (obliquity(jd) * Math.PI) / 180;
-  const ramcRad = (ramc * Math.PI) / 180;
-  const y = Math.sin(ramcRad) * Math.cos(eps);
-  const x = Math.cos(ramcRad);
+  const y = Math.cos(ramcRad);
+  const x = -(
+    Math.sin(ramcRad) * Math.cos(epsRad) +
+    Math.tan(latRad) * Math.sin(epsRad)
+  );
   return norm360((Math.atan2(y, x) * 180) / Math.PI);
 }
 
+function mcTropical(ramc: number, eps: number): number {
+  const epsRad = (eps * Math.PI) / 180;
+  const ramcRad = (ramc * Math.PI) / 180;
+  return norm360(
+    (Math.atan2(Math.sin(ramcRad), Math.cos(ramcRad) * Math.cos(epsRad)) * 180) /
+      Math.PI,
+  );
+}
+
+function lonFromRa(ra: number, eps: number): number {
+  const raRad = (ra * Math.PI) / 180;
+  const epsRad = (eps * Math.PI) / 180;
+  return norm360(
+    (Math.atan2(Math.sin(raRad), Math.cos(raRad) * Math.cos(epsRad)) * 180) /
+      Math.PI,
+  );
+}
+
+/** Placidus intermediate cusp. Returns null when the latitude is circumpolar for that point. */
+function placidusIntermediate(
+  ramc: number,
+  lat: number,
+  eps: number,
+  kind: "11" | "12" | "2" | "3",
+): number | null {
+  let ra =
+    ramc + ({ "11": 30, "12": 60, "2": 120, "3": 150 }[kind] as number);
+  let lon = lonFromRa(ra, eps);
+  for (let i = 0; i < 40; i++) {
+    lon = lonFromRa(ra, eps);
+    const dec =
+      (Math.asin(
+        Math.sin((eps * Math.PI) / 180) * Math.sin((lon * Math.PI) / 180),
+      ) *
+        180) /
+      Math.PI;
+    const adArg =
+      Math.tan((lat * Math.PI) / 180) * Math.tan((dec * Math.PI) / 180);
+    if (!Number.isFinite(adArg) || Math.abs(adArg) > 1) return null;
+    const ad = (Math.asin(adArg) * 180) / Math.PI;
+    const dsa = 90 + ad;
+    const nsa = 90 - ad;
+    if (kind === "11") ra = norm360(ramc + dsa / 3);
+    else if (kind === "12") ra = norm360(ramc + (2 * dsa) / 3);
+    else if (kind === "2") ra = norm360(ramc + dsa + nsa / 3);
+    else ra = norm360(ramc + dsa + (2 * nsa) / 3);
+  }
+  return lonFromRa(ra, eps);
+}
+
+function spanCusp(a: number, b: number, fraction: number): number {
+  return norm360(a + (((b - a + 360) % 360) * fraction));
+}
+
 /**
- * Approximate Placidus cusps (tropical). Good enough for interactive charts;
- * golden fixtures override with Swiss Ephemeris for parity demos.
+ * Placidus cusps in tropical longitude.
+ * Uses apparent sidereal time and true obliquity so the ascendant matches
+ * Swiss Ephemeris within a small fraction of a degree.
  */
 export function placidusCuspsTropical(
-  jd: number,
+  time: Astronomy.AstroTime,
   lat: number,
   lng: number,
 ): number[] {
-  const asc = ascendantTropical(jd, lat, lng);
-  const mc = mcTropical(jd, lng);
+  const { ramc, eps } = ramcAndObliquity(time, lng);
+  const asc = ascendantTropical(ramc, lat, eps);
+  const mc = mcTropical(ramc, eps);
+  const h11 = placidusIntermediate(ramc, lat, eps, "11");
+  const h12 = placidusIntermediate(ramc, lat, eps, "12");
+  const h2 = placidusIntermediate(ramc, lat, eps, "2");
+  const h3 = placidusIntermediate(ramc, lat, eps, "3");
   const cusps = new Array(12).fill(0);
   cusps[0] = asc;
   cusps[9] = mc;
   cusps[6] = norm360(asc + 180);
   cusps[3] = norm360(mc + 180);
-
-  // Intermediate houses: linear semi-arc approximation (Koch-like blend toward Placidus)
-  const quad = (a: number, b: number, n: number) => {
-    const span = ((b - a + 360) % 360) / n;
-    const out: number[] = [];
-    for (let i = 1; i < n; i++) out.push(norm360(a + span * i));
-    return out;
-  };
-  // 10→11→12→1
-  const a = quad(cusps[9], cusps[0], 3);
-  cusps[10] = a[0];
-  cusps[11] = a[1];
-  // 1→2→3→4
-  const b = quad(cusps[0], cusps[3], 3);
-  cusps[1] = b[0];
-  cusps[2] = b[1];
-  // 4→5→6→7
-  const c = quad(cusps[3], cusps[6], 3);
-  cusps[4] = c[0];
-  cusps[5] = c[1];
-  // 7→8→9→10
-  const d = quad(cusps[6], cusps[9], 3);
-  cusps[7] = d[0];
-  cusps[8] = d[1];
+  cusps[10] = h11 ?? spanCusp(mc, asc, 1 / 3);
+  cusps[11] = h12 ?? spanCusp(mc, asc, 2 / 3);
+  cusps[1] = h2 ?? spanCusp(asc, cusps[3], 1 / 3);
+  cusps[2] = h3 ?? spanCusp(asc, cusps[3], 2 / 3);
+  cusps[4] = norm360(cusps[10] + 180);
+  cusps[5] = norm360(cusps[11] + 180);
+  cusps[7] = norm360(cusps[1] + 180);
+  cusps[8] = norm360(cusps[2] + 180);
   return cusps;
 }
 
@@ -223,7 +258,8 @@ export function computeEphemeris(
       retrograde: isRetrograde(body, time),
     };
   }
-  const rahuTrop = meanNodeTropical(jd);
+  const rahuTrop = trueNodeTropical(time);
+  // Nodes always retrograde in KP presentation; true-node speed is also negative.
   planets.Rahu = {
     tropical: rahuTrop,
     sidereal: norm360(rahuTrop - ayanamsa),
@@ -235,7 +271,7 @@ export function computeEphemeris(
     retrograde: true,
   };
 
-  const cuspsTropical = placidusCuspsTropical(jd, lat, lng);
+  const cuspsTropical = placidusCuspsTropical(time, lat, lng);
   const cuspsSidereal = cuspsTropical.map((c) => norm360(c - ayanamsa));
 
   return { jd, ayanamsa, planets, cuspsTropical, cuspsSidereal };

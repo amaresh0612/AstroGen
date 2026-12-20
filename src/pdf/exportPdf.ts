@@ -2,7 +2,15 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { ChartPack } from "../kp/chart";
 import { PLANETS } from "../kp/constants";
-import { HOUSE_MEANING, verdictPlain } from "../kp/plain";
+import {
+  formatDob,
+  formatPeriodDate,
+  formatTob,
+  HOUSE_MEANING,
+  FOCUS_HOUSE,
+  indicationLabel,
+  lifeReading,
+} from "../kp/plain";
 
 export function downloadKpPdf(pack: ChartPack): void {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -22,14 +30,24 @@ export function downloadKpPdf(pack: ChartPack): void {
   );
   y += 14;
   doc.text(
-    `Date of birth: ${pack.birth.date.split("-").reverse().join("/")}    Time of birth: ${pack.birth.time}`,
+    `Date of birth: ${formatDob(pack.birth.date)}    Time of birth: ${formatTob(pack.birth.time)}    Age: ${pack.ageYears}`,
     margin,
     y,
   );
   y += 14;
   doc.text(`Place of birth: ${pack.birth.place}`, margin, y);
   y += 14;
-  doc.text(`Current city (consultation): ${pack.consult.place}`, margin, y);
+  doc.text(
+    `Consultation: ${formatDob(pack.consult.date)} ${formatTob(pack.consult.time)} at ${pack.consult.place}`,
+    margin,
+    y,
+  );
+  y += 14;
+  doc.text(
+    `Dasha balance at birth: ${pack.dashaBalance.lord} ${pack.dashaBalance.years}y ${pack.dashaBalance.months}m ${pack.dashaBalance.days}d`,
+    margin,
+    y,
+  );
   y += 14;
   doc.text(
     `Lagna: ${pack.houses["1"].sign}    Moon: ${pack.planets.Moon.sign}, ${pack.planets.Moon.nakshatra} pada ${pack.planets.Moon.pada}`,
@@ -38,7 +56,7 @@ export function downloadKpPdf(pack: ChartPack): void {
   );
   y += 14;
   doc.text(
-    `Running dasha: ${pack.dasha.md.lord} / ${pack.dasha.ad.lord} / ${pack.dasha.pd.lord}`,
+    `Running periods: ${pack.dasha.md.lord} / ${pack.dasha.ad.lord} / ${pack.dasha.pd.lord} (major period until ${formatPeriodDate(pack.dasha.md.end, pack.birth.tz)})`,
     margin,
     y,
   );
@@ -101,9 +119,22 @@ export function downloadKpPdf(pack: ChartPack): void {
   y += 8;
   autoTable(doc, {
     startY: y,
-    head: [["Area", "Indication", "Score / 10"]],
-    body: pack.promise.map((p) => [p.label, verdictPlain(p.verdict), String(p.score10)]),
-    styles: { fontSize: 8, cellPadding: 3 },
+    head: [["Area", "Indication", "Consultation note"]],
+    body: pack.promise.map((p) => {
+      const reading = lifeReading(pack, p);
+      const focus = FOCUS_HOUSE[p.topic] || p.primaryHouses[0];
+      const csl = pack.cuspalSublords[String(focus)];
+      const supported = Boolean(
+        csl && (pack.significators[csl] || []).includes(focus),
+      );
+      return [
+        p.label,
+        indicationLabel(p.verdict, supported),
+        `${reading.cuspal} ${reading.timing}`,
+      ];
+    }),
+    styles: { fontSize: 8, cellPadding: 3, valign: "top" },
+    columnStyles: { 2: { cellWidth: 280 } },
     headStyles: { fillColor: [27, 48, 57] },
   });
 
@@ -113,7 +144,7 @@ export function downloadKpPdf(pack: ChartPack): void {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text(
-    `Ruling planets at ${pack.consult.place}: ${rp.rpList.join(", ")}. Day lord ${rp.dayLord}.`,
+    `Ruling planets on ${formatDob(pack.consult.date)} at ${formatTob(pack.consult.time)} in ${pack.consult.place}: ${rp.rpList.join(", ")}. Day lord ${rp.dayLord}.`,
     margin,
     y,
     { maxWidth: 515 },
