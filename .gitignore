@@ -10,6 +10,11 @@ dist/
 build/
 .eggs/
 
+# --- Node ---
+node_modules/
+dist/
+*.tsbuildinfo
+
 # --- Virtual environments ---
 venv/
 env/
@@ -45,14 +50,14 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-# --- Mobile / stray build artifacts (not part of Streamlit deploy) ---
+# --- Mobile / stray build artifacts ---
 *.apk
 *.aab
 *.ipa
 *.dex
 *.class
 
-# --- Test / temp data (keep templates; never commit PII natal dumps) ---
+# --- Temp / PII natal dumps (never commit real birth data) ---
 *.csv
 *.xlsx
 *.pdf
@@ -61,7 +66,3 @@ data/natal_ref.json
 **/prediction_results.json
 **/*_90day_pack.json
 *.tmp
-
-# Allow committed JSON schemas / examples under docs if needed
-!docs/**/*.json
-!.devcontainer/devcontainer.json

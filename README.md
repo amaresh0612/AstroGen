@@ -1,33 +1,42 @@
 # AstroGen
 
-KP (Krishnamurti Paddhati) Vedic astrology app built with **Streamlit**.
+KP (Krishnamurti Paddhati) Vedic astrology — **static React + TypeScript web app** (always-on) with the original Python/Streamlit engine kept as reference & parity source.
 
-Computes sidereal charts (Lahiri ayanamsa), Vimshottari dashas, KP sublords & significators, transits, muhurtha kalas, personal/organisation evidence PDFs, and optional AI readings.
+The production UI is a Vite SPA that builds to `dist/` and deploys as static hosting (Grok Build / Netlify / any CDN). Chart math, KP tables, PDF/JSON export, and offline chat work with **zero API key**. Optional OpenAI chat uses a browser-stored key.
 
-> Chart math and PDF exports work **without** an OpenAI API key. AI sections degrade gracefully until a key is provided via sidebar, Streamlit secrets, or `OPENAI_API_KEY`.
+> Python Streamlit (`app.py`) remains in-repo for Swiss Ephemeris parity tests and legacy workflows.
 
 ---
 
-## Quick start (local)
+## Quick start (static web — primary)
+
+```bash
+npm install
+npm run test          # KP parity vs Python golden fixtures
+npm run build         # → dist/
+npm run preview       # http://127.0.0.1:4173
+```
+
+### Netlify
+
+`netlify.toml` already sets `npm run build` → `publish = "dist"`.
+
+### Grok Build / always-on static
+
+Publish the repo root (Vite app). Preview with `npm run preview` before `publish-app`.
+
+---
+
+## Legacy Streamlit (optional)
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements-dev.txt
 streamlit run app.py
 ```
 
-Open http://localhost:8501
-
-Optional AI:
-
-```bash
-export OPENAI_API_KEY=sk-...
-# or copy .streamlit/secrets.toml.example → .streamlit/secrets.toml
-# or paste a key in the app sidebar
-```
-
-### Tests
+### Python tests
 
 ```bash
 pytest tests
