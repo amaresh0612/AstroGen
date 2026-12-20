@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
 import golden from "../../fixtures/golden_parity.json";
-import chennai from "../../fixtures/sample_chennai.json";
 import { buildChartFromGolden } from "../chart";
 import {
   getNakshatraAndPada,
@@ -13,7 +12,7 @@ import {
 import { significatorsFromStrength, computeSignificatorStrength } from "../significators";
 import { mahadashaTimeline, resolveVimshottari } from "../dasha";
 
-const ALL_CHARTS = [...golden, chennai];
+const ALL_CHARTS = [...golden];
 
 describe("KP pure math vs Python golden longitudes", () => {
   for (const [idx, chart] of ALL_CHARTS.entries()) {

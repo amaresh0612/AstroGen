@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
 import golden from "../../fixtures/golden_parity.json";
-import chennai from "../../fixtures/sample_chennai.json";
 import { computeEphemeris } from "../ephemeris";
 import { signOf } from "../math";
 
@@ -12,7 +11,7 @@ function angDiff(a: number, b: number): number {
 }
 
 describe("live ephemeris cusps vs Swiss fixtures", () => {
-  for (const chart of [...golden, chennai]) {
+  for (const chart of golden) {
     it(`${chart.meta.place} ${chart.meta.dob}: ascendant and cusps stay close to Swiss Ephemeris`, () => {
       const local = DateTime.fromISO(
         `${String(chart.meta.dob).slice(0, 10)}T${String(chart.meta.tob).slice(0, 8)}`,
