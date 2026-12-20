@@ -76,16 +76,22 @@ function tropicalLongitude(body: Astronomy.Body, time: Astronomy.AstroTime): num
   return norm360(ecl.elon);
 }
 
-/** Mean lunar node (Rahu) — sufficient for KP tables; Ketu = Rahu+180. */
-function meanNodeTropical(jd: number): number {
-  const T = (jd - 2451545.0) / 36525.0;
-  const omega =
-    125.0445479 -
-    1934.1362891 * T +
-    0.0020754 * T * T +
-    (T * T * T) / 467441 -
-    (T * T * T * T) / 60616000;
-  return norm360(omega);
+/**
+ * True lunar ascending node (Rahu) in tropical ecliptic longitude.
+ *
+ * Matches Swiss Ephemeris `swe.TRUE_NODE` by taking the osculating ascending
+ * node of the Moon's geocentric state in the true ecliptic of date (ECT).
+ * Mean-node formulas disagree by up to ~1°56′ and flip KP sub-lords.
+ */
+export function trueNodeTropical(time: Astronomy.AstroTime): number {
+  const state = Astronomy.GeoMoonState(time);
+  const ecliptic = Astronomy.RotateState(
+    Astronomy.Rotation_EQJ_ECT(time),
+    state,
+  );
+  const hx = ecliptic.y * ecliptic.vz - ecliptic.z * ecliptic.vy;
+  const hy = ecliptic.z * ecliptic.vx - ecliptic.x * ecliptic.vz;
+  return norm360((Math.atan2(hx, -hy) * 180) / Math.PI);
 }
 
 function isRetrograde(body: Astronomy.Body, time: Astronomy.AstroTime): boolean {
@@ -252,7 +258,8 @@ export function computeEphemeris(
       retrograde: isRetrograde(body, time),
     };
   }
-  const rahuTrop = meanNodeTropical(jd);
+  const rahuTrop = trueNodeTropical(time);
+  // Nodes always retrograde in KP presentation; true-node speed is also negative.
   planets.Rahu = {
     tropical: rahuTrop,
     sidereal: norm360(rahuTrop - ayanamsa),
