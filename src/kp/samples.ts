@@ -1,7 +1,9 @@
 import golden from "../fixtures/golden_parity.json";
 import chennai from "../fixtures/sample_chennai.json";
 import type { BirthInput, ChartPack, ConsultInput } from "./chart";
+import { DateTime } from "luxon";
 import { buildChartFromGolden } from "./chart";
+import { computeEphemeris } from "./ephemeris";
 
 export interface SampleProfile {
   id: string;
@@ -40,7 +42,13 @@ function fromEntry(
     lat: birth.lat,
     lng: birth.lng,
     tz: birth.tz,
+    date: "",
+    time: "",
   };
+  const birthUtc = DateTime.fromISO(`${birth.date}T${birth.time}`, {
+    zone: birth.tz,
+  }).toUTC();
+  const motion = computeEphemeris(birthUtc, birth.lat, birth.lng);
   const pack = buildChartFromGolden({
     birth,
     consult,
@@ -48,7 +56,10 @@ function fromEntry(
     planets: Object.fromEntries(
       Object.entries(entry.planets).map(([k, v]) => [
         k,
-        { longitude: v.longitude, retrograde: k === "Rahu" || k === "Ketu" },
+        {
+          longitude: v.longitude,
+          retrograde: motion.planets[k]?.retrograde ?? (k === "Rahu" || k === "Ketu"),
+        },
       ]),
     ),
     houses: Object.fromEntries(

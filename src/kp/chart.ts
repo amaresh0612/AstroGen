@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { PRIMARY_TOPICS } from "./constants";
-import { resolveVimshottari, type Period } from "./dasha";
+import { dashaBalanceAtBirth, resolveVimshottari, type Period } from "./dasha";
 import { annotateLongitude, houseFromLongitude } from "./math";
 import { computeEphemeris } from "./ephemeris";
 import { computeAllTopics, type TopicVerdict } from "./promise";
@@ -30,6 +30,10 @@ export interface ConsultInput {
   lat: number;
   lng: number;
   tz: string;
+  /** Local date at the current city, YYYY-MM-DD. */
+  date: string;
+  /** Local clock time at the current city, HH:mm. */
+  time: string;
 }
 
 export interface ChartPack {
@@ -59,6 +63,34 @@ export interface ChartPack {
   };
   rulingPlanets: RulingPlanets;
   promise: TopicVerdict[];
+  /** Consultation moment, local to the current city. */
+  asOf: string;
+  dashaBalance: { lord: string; years: number; months: number; days: number };
+  ageYears: number;
+}
+
+function consultMoment(consult: ConsultInput): DateTime {
+  const date =
+    consult.date ||
+    DateTime.now().setZone(consult.tz || "utc").toISODate() ||
+    "";
+  const time =
+    consult.time ||
+    DateTime.now().setZone(consult.tz || "utc").toFormat("HH:mm");
+  const local = DateTime.fromISO(`${date}T${time}`, { zone: consult.tz });
+  if (!local.isValid) {
+    throw new Error(
+      "Enter a valid date and time of consultation for the current city.",
+    );
+  }
+  return local;
+}
+
+function ageOn(birthDate: string, asOfDate: string): number {
+  const birth = DateTime.fromISO(birthDate);
+  const asOf = DateTime.fromISO(asOfDate);
+  if (!birth.isValid || !asOf.isValid) return 0;
+  return Math.max(0, Math.floor(asOf.diff(birth, "years").years));
 }
 
 function buildFromSidereal(
@@ -68,8 +100,14 @@ function buildFromSidereal(
   ayanamsa: number,
   source: ChartPack["source"],
   consult: ConsultInput,
-  query = DateTime.now(),
+  query?: DateTime,
 ): ChartPack {
+  const moment = query ?? consultMoment(consult);
+  const stampedConsult: ConsultInput = {
+    ...consult,
+    date: moment.setZone(consult.tz).toISODate() || consult.date,
+    time: moment.setZone(consult.tz).toFormat("HH:mm"),
+  };
   let planetsRaw: Record<string, PlanetPoint> = {};
   for (const [name, { lon, retrograde }] of Object.entries(planetLons)) {
     const ann = annotateLongitude(lon);
@@ -124,7 +162,8 @@ function buildFromSidereal(
     zone: birth.tz,
   });
   const moonLon = planetsRaw.Moon.longitude;
-  const dasha = resolveVimshottari(moonLon, birthLocal, query);
+  const dasha = resolveVimshottari(moonLon, birthLocal, moment);
+  const dashaBalance = dashaBalanceAtBirth(moonLon);
 
   const planets: ChartPack["planets"] = {};
   for (const [name, p] of Object.entries(planetsRaw)) {
@@ -138,12 +177,16 @@ function buildFromSidereal(
   }
 
   const rulingPlanets = computeRulingPlanets(
-    query,
-    consult.lat,
-    consult.lng,
-    consult.tz,
+    moment,
+    stampedConsult.lat,
+    stampedConsult.lng,
+    stampedConsult.tz,
   );
-  const nowEph = computeEphemeris(query.toUTC(), consult.lat, consult.lng);
+  const nowEph = computeEphemeris(
+    moment.toUTC(),
+    stampedConsult.lat,
+    stampedConsult.lng,
+  );
   const transits: ChartPack["transits"] = {};
   for (const name of ["Jupiter", "Saturn", "Rahu", "Ketu", "Mars", "Sun", "Moon"] as const) {
     const lon = nowEph.planets[name].sidereal;
@@ -171,8 +214,11 @@ function buildFromSidereal(
     schemaVersion: "static-web-3.0",
     generatedAt: DateTime.utc().toISO() || new Date().toISOString(),
     birth,
-    consult,
+    consult: stampedConsult,
     ayanamsa,
+    asOf: moment.setZone(stampedConsult.tz).toFormat("dd/MM/yyyy HH:mm"),
+    dashaBalance,
+    ageYears: ageOn(birth.date, stampedConsult.date),
     source,
     transits,
     planets,
@@ -253,6 +299,8 @@ export function buildChartFromGolden(input: {
       lat: input.birth.lat,
       lng: input.birth.lng,
       tz: input.birth.tz,
+      date: "",
+      time: "",
     },
   );
 }
