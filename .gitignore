@@ -29,6 +29,7 @@ poetry.lock
 
 # --- Streamlit ---
 .streamlit/secrets.toml
+
 # --- Cache / Logs ---
 logs/
 *.log
@@ -44,9 +45,23 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-# --- Test / temp data ---
+# --- Mobile / stray build artifacts (not part of Streamlit deploy) ---
+*.apk
+*.aab
+*.ipa
+*.dex
+*.class
+
+# --- Test / temp data (keep templates; never commit PII natal dumps) ---
 *.csv
-*.json
 *.xlsx
 *.pdf
+data/natal_ref.json
+**/natal_ref.json
+**/prediction_results.json
+**/*_90day_pack.json
 *.tmp
+
+# Allow committed JSON schemas / examples under docs if needed
+!docs/**/*.json
+!.devcontainer/devcontainer.json
