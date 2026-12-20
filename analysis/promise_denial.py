@@ -48,12 +48,12 @@ MANIFESTATION_MAP: dict[str, list[tuple[float, list[str]]]] = {
                "Minor role adjustment", "Background career movement"]),
     ],
     "promotion": [
-        (7.5, ["Direct promotion with title / compensation change",
-               "Fast-track advancement in current organisation"]),
-        (4.5, ["Increased authority or expanded brief under review",
-               "Recognition that may precede a formal title change"]),
-        (0.0, ["Recognition / groundwork phase — treat title change as unconfirmed",
-               "Background career movement only"]),
+        (7.5, ["Possible theme: title / compensation change if not already confirmed",
+               "Possible theme: fast-track advancement in current organisation"]),
+        (4.5, ["Possible theme: expanded brief or authority in the current role",
+               "Possible theme: recognition without assuming a pending title change"]),
+        (0.0, ["Possible theme: recognition / groundwork only — not a confirmed milestone",
+               "Background career movement"]),
     ],
 }
 
@@ -110,30 +110,27 @@ MANIFESTATION_MAP.update({
         (0.0, ["Business maintenance phase — growth not yet strongly supported"]),
     ],
     "marriage": [
-        (7.5, ["Marriage / formal commitment",
-               "Engagement or setting a wedding date"]),
-        (4.5, ["Serious relationship progressing toward commitment",
-               "Family introduction or approval discussions"]),
-        (0.0, ["Relationship formation — marriage timing not yet supported",
+        (7.5, ["Possible theme: marriage / formal commitment (category only, not a guarantee)"]),
+        (4.5, ["Possible theme: relationship deepening toward commitment",
+               "Possible theme: family introduction or approval discussions"]),
+        (0.0, ["Relationship formation theme — marriage timing not strongly supported",
                "Social / meeting opportunities"]),
     ],
     "relationship": [
-        (7.5, ["Deep emotional commitment or reunion",
-               "Significant romantic development"]),
-        (4.5, ["Reconnection with existing partner",
-               "New meaningful romantic meeting"]),
+        (7.5, ["Possible theme: deeper emotional commitment or reunion"]),
+        (4.5, ["Possible theme: reconnection or meaningful romantic meeting"]),
         (0.0, ["Social interactions, light connections",
                "Introspective or detached phase"]),
     ],
     "children": [
-        (7.5, ["Pregnancy / childbirth", "Adoption or major parental milestone"]),
-        (4.5, ["Active planning / fertility window", "Parenting responsibility increases"]),
-        (0.0, ["Background fertility theme — direct timing not strongly supported"]),
+        (7.5, ["Possible theme: parental milestone (not a prediction of pregnancy/childbirth)"]),
+        (4.5, ["Possible theme: family planning or parenting responsibility increase"]),
+        (0.0, ["Background children/family theme — timing not strongly supported"]),
     ],
     "property": [
-        (7.5, ["Property purchase, construction, or significant acquisition"]),
-        (4.5, ["Active property search, loan approval, or negotiation"]),
-        (0.0, ["Property interest — acquisition not yet strongly supported"]),
+        (7.5, ["Possible theme: property purchase, construction, or major acquisition"]),
+        (4.5, ["Possible theme: property search, loan process, or negotiation"]),
+        (0.0, ["Property interest in background — acquisition not strongly supported"]),
     ],
     "travel": [
         (7.5, ["Significant domestic or international travel",
@@ -148,9 +145,9 @@ MANIFESTATION_MAP.update({
         (0.0, ["Home/family travel theme in background"]),
     ],
     "foreign_settlement": [
-        (7.5, ["Relocation abroad or long-term foreign assignment"]),
-        (4.5, ["Visa / immigration process, foreign opportunity opening"]),
-        (0.0, ["Foreign interest — settlement not yet strongly supported"]),
+        (7.5, ["Possible theme: relocation abroad or long-term foreign assignment"]),
+        (4.5, ["Possible theme: visa / immigration process or foreign opportunity"]),
+        (0.0, ["Foreign interest in background — settlement not strongly supported"]),
     ],
     "wealth": [
         (7.5, ["Significant income increase, windfall, or investment gain"]),
@@ -169,9 +166,9 @@ MANIFESTATION_MAP.update({
         (0.0, ["Learning phase without major credential event"]),
     ],
     "health": [
-        (7.5, ["Recovery milestone or significant health improvement"]),
-        (4.5, ["Ongoing health management — watchful but stable"]),
-        (0.0, ["Low vitality period — rest and prevention recommended"]),
+        (7.5, ["Possible theme: stronger vitality and recovery support (not a medical outcome)"]),
+        (4.5, ["Possible theme: stress management and steady self-care"]),
+        (0.0, ["Possible theme: lower vitality — rest and gentle routine; not a diagnosis"]),
     ],
     "spirituality": [
         (7.5, ["Deep spiritual breakthrough, pilgrimage, or initiation"]),
@@ -229,24 +226,43 @@ def _rank_manifestations(
 
     h_str = ", ".join(f"H{h}" for h in dark_houses)
 
+    def _dark_note() -> str:
+        # Promotion H2 is compensation/financial — never a pending-title claim.
+        if topic == "promotion" and 2 in dark_houses:
+            others = [h for h in dark_houses if h != 2]
+            note = (
+                "Note: H2 not activated by current dasha — this limitation concerns "
+                "financial realization (salary revision, bonus, benefits), assessed "
+                "separately from the title/designation. It does not question an "
+                "already-announced promotion, designation or effective date."
+            )
+            if others:
+                note += (
+                    f" Other dark houses in this topic: "
+                    f"{', '.join(f'H{h}' for h in others)}."
+                )
+            return note
+        if promotion_confirmed and topic in ("promotion", "career"):
+            return (
+                f"Note: {h_str} not activated by current dasha — technical observation "
+                "for pay/benefits or related houses; not evidence that the announced "
+                "title change is pending."
+            )
+        return (
+            f"Note: {h_str} not activated by current dasha — "
+            "full theme support may need an additional sub-period trigger."
+        )
+
     if score_pct10 >= 7.5:
-        # Would have been strong — demote strong items to conditional
         result = list(moderate_items)
         result += [f"[Conditional — requires {h_str} activation] {item}"
                    for item in strong_items[:2]]
-        result.append(
-            f"Note: {h_str} not activated by current MD/AD/PD — "
-            "upgrade manifestation only when a sub-period activating these houses begins."
-        )
+        result.append(_dark_note())
         return result
-    else:
-        # Score already at moderate/weak tier — just add caveat
-        result = list(primary_items)
-        result.append(
-            f"Note: {h_str} not activated by current dasha — "
-            "full manifestation may require an additional sub-period trigger."
-        )
-        return result
+
+    result = list(primary_items)
+    result.append(_dark_note())
+    return result
 
 
 def _signified_houses_for_planet(

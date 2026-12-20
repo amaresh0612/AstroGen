@@ -32,9 +32,38 @@ HYD = dict(
 def test_post_promotion_manifestations_never_pending():
     items = _rank_manifestations("promotion", 8.0, [], promotion_confirmed=True)
     blob = " ".join(items).lower()
-    for banned in ("shortlisting", "not yet indicated", "awaiting", "pending"):
+    for banned in ("shortlisting", "not yet indicated", "awaiting", "pending", "under review"):
         assert banned not in blob
     assert any("implementation" in x.lower() or "authority" in x.lower() for x in items)
+
+
+def test_post_promotion_dark_house_note_not_pending_title():
+    items = _rank_manifestations(
+        "promotion", 5.0, [2], promotion_confirmed=True,
+    )
+    blob = " ".join(items).lower()
+    assert "financial realization" in blob
+    assert "salary" in blob or "bonus" in blob or "benefits" in blob
+    assert "does not question" in blob
+    assert "already-announced" in blob or "announced promotion" in blob
+    assert "shortlisting" not in blob
+
+
+def test_promotion_h2_note_even_without_confirmed_flag():
+    """H2 dark on promotion is always compensation language, never pending-title."""
+    items = _rank_manifestations("promotion", 5.0, [2], promotion_confirmed=False)
+    blob = " ".join(items).lower()
+    assert "financial realization" in blob
+    assert "full theme support may need" not in blob
+
+
+def test_health_language_is_non_diagnostic():
+    items = _rank_manifestations("health", 8.0, [])
+    blob = " ".join(items).lower()
+    assert "recovery milestone" not in blob
+    assert "significant health improvement" not in blob
+    assert "vitality" in blob or "not a medical" in blob
+    assert "diagnosis" in blob or "medical outcome" in blob
 
 
 def test_unconfirmed_promotion_map_still_exists():

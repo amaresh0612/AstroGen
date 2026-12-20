@@ -126,8 +126,40 @@ def _cover_story(natal_ref: dict, ctx: dict, styles) -> list:
             "Interpretation and predictions are produced by the AI layer using this data.",
             sub_sty,
         ),
-        Spacer(1, 0.2 * inch),
+        Spacer(1, 0.12 * inch),
     ]
+    banner = ParagraphStyle(
+        "cover_banner", parent=styles["Normal"], fontSize=8, leading=10,
+        textColor=colors.HexColor("#4A3728"), alignment=TA_CENTER,
+        borderPadding=4,
+    )
+    facts = ctx.get("client_facts") or {}
+    milestones = facts.get("confirmed_milestones") or []
+    if "promotion_announced" in milestones or "promotion_effective" in milestones:
+        story.append(Paragraph(
+            "<b>Confirmed milestone:</b> promotion / designation already announced — "
+            "scorecard uses <b>post-promotion assessment</b> "
+            "(implementation, authority, pay, workload, support, team, progression). "
+            "It does <b>not</b> treat the title change as pending.",
+            banner,
+        ))
+        story.append(Spacer(1, 0.08 * inch))
+    if ctx.get("rp_trigger_summary"):
+        story.append(Paragraph(
+            "<b>RP evidence:</b> Section A = static natal RP–house alignment · "
+            "Section B = time-specific pack windows (totals vs capped listing). "
+            "Static overlap alone is not time-support.",
+            banner,
+        ))
+    else:
+        story.append(Paragraph(
+            "<b>This PDF is a static calculation &amp; evidence report.</b> "
+            "Time-specific RP activation (<i>rp_trigger_windows</i>) was "
+            "<b>not</b> attached — use the AI Calculation Pack for 90-day timing. "
+            "Do not treat static RP–house overlap as timed support.",
+            banner,
+        ))
+    story.append(Spacer(1, 0.15 * inch))
 
     # Birth details table
     birth_rows = [
@@ -174,8 +206,52 @@ def _cover_story(natal_ref: dict, ctx: dict, styles) -> list:
     story.extend([Paragraph("Prediction Location (Almanac / Kalam / Hora)", h3_sty),
                   pt, Spacer(1, 0.12 * inch)])
 
-    # Active dasha
+    # Option A: reference snapshot vs generation/lock clocks (explicit labels)
+    ref_date = str(ctx.get("query_date", "") or "")
+    ref_time = str(ctx.get("query_time", "") or "")
+    ref_tz = str(ctx.get("query_tz", "") or "")
+    ref_label = f"{ref_date} {ref_time} {ref_tz}".strip()
+    meta = ctx.get("report_meta") or {}
+    gen_at = meta.get("generated_at") or ctx.get("generated_at") or ""
+    natal_lock_at = (natal_ref.get("dasha") or {}).get("locked_at", "")
+    clock_rows = [
+        ["Reference snapshot", ref_label or "—"],
+        ["What uses reference", "Dasha (MD→Sukshma), transits, RP table below"],
+        ["Report / pack generated", gen_at or "— (set at build time)"],
+        ["Natal dasha lock time", natal_lock_at or "—"],
+        ["Consistency rule", (
+            "Generation and natal-lock timestamps are metadata only. "
+            "They do not redefine the reference snapshot. "
+            "Sukshma/RP on this page are for the reference snapshot, "
+            "not for the generation clock."
+        )],
+    ]
+    ct = Table([[Paragraph(r[0], bold8), Paragraph(r[1], tiny)] for r in clock_rows],
+               colWidths=[1.5 * inch, 4.5 * inch])
+    ct.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#FFF8E7")),
+        ("GRID",       (0, 0), (-1, -1), 0.4, colors.grey),
+        ("VALIGN",     (0, 0), (-1, -1), "TOP"),
+    ]))
+    story.extend([
+        Paragraph("Reference Snapshot vs Generation Time (Option A)", h3_sty),
+        Paragraph(
+            "This report keeps a fixed <b>reference date/time</b> for dasha and RP "
+            "(e.g. <b>24 Nov 2026 09:00 IST</b>). "
+            "Pack/PDF <i>generated_at</i> and natal <i>locked_at</i> are metadata clocks — "
+            "they may fall near local midnight and must not be read as the reference "
+            "Sukshma/RP moment. Sukshma/RP on this page are for the reference snapshot only.",
+            ParagraphStyle("clock_note", parent=tiny, fontSize=7, leading=9,
+                           textColor=colors.HexColor("#555555")),
+        ),
+        Spacer(1, 0.06 * inch),
+        ct,
+        Spacer(1, 0.12 * inch),
+    ])
+
+    # Dasha at reference snapshot (not generation time)
     dasha_rows = [
+        ["Reference",   ref_label or "—"],
         ["Mahadasha",   f"{dasha.get('md_lord','')} ({dasha.get('md_start','')} → {dasha.get('md_end','')})"],
         ["Antardasha",  f"{dasha.get('ad_lord','')} ({dasha.get('ad_start','')} → {dasha.get('ad_end','')})"],
         ["Pratyantar",  f"{dasha.get('pd_lord','')} ({dasha.get('pd_start','')} → {dasha.get('pd_end','')})"],
@@ -189,7 +265,11 @@ def _cover_story(natal_ref: dict, ctx: dict, styles) -> list:
         ("GRID",       (0, 0), (-1, -1), 0.4, colors.grey),
         ("VALIGN",     (0, 0), (-1, -1), "MIDDLE"),
     ]))
-    story.extend([Paragraph("Active Vimshottari Dasha", h3_sty), dt, Spacer(1, 0.15 * inch)])
+    story.extend([
+        Paragraph(f"Vimshottari at Reference Snapshot — {ref_label}", h3_sty),
+        dt,
+        Spacer(1, 0.15 * inch),
+    ])
 
     # Key transits snapshot
     transits = ctx.get("transits", {})
@@ -215,8 +295,10 @@ def _cover_story(natal_ref: dict, ctx: dict, styles) -> list:
         ("VALIGN",     (0, 0), (-1, -1), "MIDDLE"),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAFAF5")]),
     ]))
-    story.extend([Paragraph(f"Current Transits — {ctx.get('query_date','')}", h3_sty),
-                  tr_table])
+    story.extend([
+        Paragraph(f"Transits at Reference Snapshot — {ref_label}", h3_sty),
+        tr_table,
+    ])
 
     # ── Ruling Planets ────────────────────────────────────────────
     rp = ctx.get("ruling_planets", {})
@@ -226,6 +308,8 @@ def _cover_story(natal_ref: dict, ctx: dict, styles) -> list:
                                   fontName="Helvetica-Bold", leading=9)
         rp_val   = ParagraphStyle("rp_val",   parent=styles["Normal"], fontSize=7, leading=9)
         rp_data = [
+            ["Snapshot type", "Reference snapshot (not pack generation time)"],
+            ["Reference",     ref_label or rp.get("reference_time", "")],
             ["Day Lord",            rp.get("day_lord", "")],
             ["Asc Sign / Sign Lord", f"{rp.get('ascendant_sign','')} / {rp.get('ascendant_sign_lord','')}"],
             ["Asc Star Lord",       rp.get("ascendant_star_lord", "")],
@@ -245,7 +329,12 @@ def _cover_story(natal_ref: dict, ctx: dict, styles) -> list:
             ("VALIGN",     (0, 0), (-1, -1), "MIDDLE"),
         ]))
         story.extend([
-            Paragraph(f"Ruling Planets — {rp.get('reference_time','')} @ {rp.get('reference_location','')}", h3_sty),
+            Paragraph(
+                f"Ruling Planets at Reference Snapshot — {ref_label or rp.get('reference_time','')} "
+                f"@ {rp.get('reference_location','')} "
+                "(earlier fixed snapshot; not the pack generation clock)",
+                h3_sty,
+            ),
             rp_table,
         ])
 

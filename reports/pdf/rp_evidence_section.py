@@ -143,13 +143,16 @@ def build_timed_rp_activation_section(
 
     if not rp_trigger_summary or not rp_trigger_summary.get("topics"):
         story.append(Paragraph(
-            "No pack <i>rp_trigger_windows</i> summary was attached to this PDF build. "
-            "Time-specific activation lives in the AI Calculation Pack only. "
-            "Do <b>not</b> treat section A (static overlap) as timed support. "
-            f"When present, <i>windows[]</i> lists at most <b>{max_listed_per_day}</b> "
-            "windows per topic per day — a sample, not the complete set. "
-            "Use <i>windows_total</i> / <i>active_minutes</i> for aggregates; "
-            "never compute percentages from the capped list.",
+            "<b>Standalone PDF limitation:</b> no pack <i>rp_trigger_windows</i> "
+            "summary was attached to this build. "
+            "This PDF is therefore a <b>static calculation report</b> for natal "
+            "evidence, dasha permission and snapshot RP–house overlap. "
+            "<b>Time-specific 90-day timing requires the AI Calculation Pack ZIP</b> "
+            "(generate the pack in the app, then Rebuild PDF so Section B embeds "
+            "totals). Do <b>not</b> treat section A as timed support. "
+            f"In the pack, <i>windows[]</i> lists at most <b>{max_listed_per_day}</b> "
+            "windows per topic per day — never use the capped list as complete totals "
+            "or as probabilities.",
             note,
         ))
         return story

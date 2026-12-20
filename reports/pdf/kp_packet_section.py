@@ -109,13 +109,18 @@ def build_kp_packet_section(
         "Formula: (CSL + Dasha + Sigs) / 8 × 10. "
         "Hard caps: zero dasha coverage → ≤4.0; any completely dark house → ≤6.0. "
         "Label bands: STRONG ≥8.0, ACTIVE ≥6.5, MODERATE ≥5.0, MIXED ≥4.0, WEAK &lt;4.0. "
-        "Ruling Planets are reported separately and do not change the score.",
+        "Ruling Planets are reported separately and do not change the score. "
+        "<b>Evidence themes are possible manifestation categories only — not predictions, "
+        "probabilities, or guaranteed events.</b> A high score does not establish an outcome.",
         ParagraphStyle("score_note", parent=styles["Normal"], fontSize=7,
                        textColor=colors.HexColor("#444444"), leading=9),
     ))
     story.append(Spacer(1, 0.10 * inch))
 
-    sc_headers = ["Topic", "H", "Score\n/10", "CSL Direct-House", "Dasha Permission", "Evidence themes"]
+    sc_headers = [
+        "Topic", "H", "Score\n/10", "CSL Direct-House", "Dasha Permission",
+        "Possible themes\n(not predictions)",
+    ]
     sc_widths  = [0.85*inch, 0.50*inch, 0.48*inch, 1.35*inch, 1.40*inch, 2.67*inch]
     sc_data    = [[Paragraph(h, head_sty) for h in sc_headers]]
 

@@ -95,6 +95,25 @@ def build_unified_pdf(
         ctx = {**ctx, "rp_trigger_summary": summarise_rp_triggers_for_pdf(pack_rp)}
     if milestones and not ctx.get("client_facts"):
         ctx = {**ctx, "client_facts": facts}
+    from analysis.kp_constants import utc_now_iso
+    prior_meta = dict(ctx.get("report_meta") or {})
+    # Prefer an explicit pack/report timestamp when syncing PDF to a frozen ZIP.
+    gen_at = prior_meta.get("generated_at") or utc_now_iso()
+    ctx = {
+        **ctx,
+        "report_meta": {
+            **prior_meta,
+            "generated_at": gen_at,
+            "reference_policy": prior_meta.get("reference_policy") or "option_a_fixed_snapshot",
+            "reference_date": ctx.get("query_date"),
+            "reference_time": ctx.get("query_time"),
+            "reference_tz": ctx.get("query_tz"),
+            "note": prior_meta.get("note") or (
+                "Dasha/RP/transits on the cover use the reference snapshot. "
+                "generated_at and natal dasha locked_at are metadata clocks only."
+            ),
+        },
+    }
 
     story.extend(_cover_story(natal_ref, ctx, styles))
 

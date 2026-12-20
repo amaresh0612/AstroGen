@@ -1,5 +1,23 @@
 # Pack / report changelog
 
+## 2.6.2 — 24 November 2026 (timestamp + H2 final corrections)
+
+- **Option A** reference policy: cover labels fixed reference snapshot for
+  dasha / RP / transits; `generated_at` and natal `locked_at` are metadata only.
+- Promotion **H2** dark-house note always = financial realization (salary/bonus/
+  benefits), never questions announced title/designation.
+- Pack `reproducibility.reference_policy` / `reference_note` document the same.
+- No natal / dasha / CSL / significator / RP threshold changes.
+
+## 2.6.1 — 23 November 2026 (PDF review corrections)
+
+- Post-promotion checkbox defaults **ON**; H2 dasha gap cannot imply pending title.
+- Cover + Section B: clear static-only vs pack-attached timed RP; rebuild after pack.
+- Health / marriage / children / property / foreign themes softened to possible categories.
+- Scorecard header: possible themes — not predictions.
+- Semantic warning: identical (not “nearly”) when totals match; stale v2.5 → v2.6 notes.
+- **No** RP threshold / natal / house-map / dasha changes.
+
 ## 2.6 — 23 November 2026 (interpretation & evidence clarity)
 
 ### Methodology

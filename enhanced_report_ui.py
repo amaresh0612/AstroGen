@@ -528,19 +528,38 @@ def render_enhanced_report_section(
         "and prediction location are set. No AI predictions in the PDF."
     )
     q_date, q_time, alm_days = _pdf_config_widgets("enh_pdf")
+    st.caption(
+        "**Reference snapshot (Option A):** the date/time above drives dasha "
+        "(including Sukshma), transits and the RP table. Pack/PDF generation "
+        "timestamps and natal lock time are metadata only — they do not change "
+        "the reference Sukshma/RP."
+    )
+    # Default ON for production reviews where promotion is already announced;
+    # uncheck only if the title change is not yet confirmed.
+    if "enh_promo_confirmed" not in st.session_state:
+        st.session_state["enh_promo_confirmed"] = True
     promo_confirmed = st.checkbox(
         "Promotion already announced / effective (post-promotion assessment)",
-        value="promotion_announced" in (
-            (st.session_state.get("confirmed_milestones") or [])
-        ),
         key="enh_promo_confirmed",
         help=(
-            "When checked, the Report PDF treats promotion as confirmed and lists "
-            "implementation / authority / pay / team themes — never as a pending event."
+            "ON by default. Treats promotion as confirmed and lists implementation / "
+            "authority / pay / team themes — never as a pending event. Uncheck only "
+            "if the designation has not been announced."
         ),
     )
     milestones = ["promotion_announced", "promotion_effective"] if promo_confirmed else []
     st.session_state["confirmed_milestones"] = milestones
+    if not promo_confirmed:
+        st.caption(
+            "Promotion checkbox is off — scorecard will not use post-promotion framing."
+        )
+    has_timed_rp = bool(st.session_state.get("_enh_rp_triggers"))
+    if not has_timed_rp:
+        st.info(
+            "Generate the **AI Calculation Pack** first (section 4), then click "
+            "**Rebuild PDF** to embed Section B time-specific RP totals. "
+            "Without the pack, the PDF is a static calculation report only."
+        )
     force_rebuild = st.button("Rebuild PDF", key="enh_pdf_rebuild")
 
     if q_location:
@@ -553,7 +572,7 @@ def render_enhanced_report_section(
 
         pdf_fingerprint = (
             f"{safe_name}|{birth.get('date','')}|{q_location}|{q_date}|{qtime_str}|"
-            f"{alm_days}|{','.join(milestones)}"
+            f"{alm_days}|{','.join(milestones)}|rp{int(has_timed_rp)}"
         )
         needs_build = (
             force_rebuild
@@ -694,9 +713,13 @@ def render_enhanced_report_section(
                         "files": [natal_fn, pack_fn, rules_fn, lt_fn],
                         "gen_at": utc_now_iso(),
                     }
-                    # Attach timed-RP summary so Rebuild PDF can show section B.
+                    # Attach timed-RP summary so Rebuild PDF / next run embeds Section B.
                     st.session_state["_enh_rp_triggers"] = pack.get("rp_trigger_windows")
                     st.session_state["_enh_pdf_key"] = None  # force PDF rebuild with pack data
+                    st.success(
+                        "Pack ready — click **Rebuild PDF** (section 3) to embed "
+                        "time-specific RP totals in Section B."
+                    )
                 except Exception as e:
                     import traceback
                     st.error(f"Pack generation failed: {e}")

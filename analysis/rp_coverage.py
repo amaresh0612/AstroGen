@@ -124,7 +124,8 @@ COVERAGE_SEMANTICS = {
         "only the career core, nor to separate promotion from wealth at all. "
         "A stricter topic-sensitive rule (e.g. requiring a topic-unique house, "
         "or majority > half for even-sized sets) would change activation "
-        "counts and is a methodology change — not applied in v2.5."
+        "counts and is a methodology change — not applied in v2.6 "
+        "(baseline remains rp_convergence_v2)."
     ),
     "methodology_justification": (
         "Changing coverage to force topic uniqueness would be a new KP "
@@ -132,7 +133,7 @@ COVERAGE_SEMANTICS = {
         "encode topic identity; when two topics share the same list, house-"
         "only RP filters cannot invent a difference. Nested topics sharing "
         "windows is expected under OR + half-coverage. Documented as a "
-        "limitation; thresholds remain rp_convergence_v2."
+        "limitation; thresholds remain rp_convergence_v2 through schema 2.6."
     ),
     "examples": COVERAGE_EXAMPLES,
 }

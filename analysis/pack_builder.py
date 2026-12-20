@@ -412,6 +412,15 @@ def build_90day_pack(
                 "timezone": prediction_tz,
             },
             "generated_at": generated_at,
+            "reference_policy": "option_a_fixed_snapshot",
+            "reference_time_local": reference_time,
+            "reference_note": (
+                "Daily dasha samples, transit snapshots and RP reference_snapshot "
+                "use prediction-local reference_time on each coverage date. "
+                "generated_at is the pack build clock (UTC) and must not be read as "
+                "the active Sukshma/RP moment. Natal dasha locked_at is when periods "
+                "were frozen — also not the report reference snapshot."
+            ),
             "note": (
                 "Do not mix packages aligned to different natal birth dates "
                 "(e.g. 1990 vs 1989). Fingerprint alignment does not verify "
@@ -772,14 +781,22 @@ def _semantic_warnings(rp_triggers: dict, num_days: int) -> list[str]:
         )
     c_sum, p_sum = cpw.get("career_summary") or {}, cpw.get("promotion_summary") or {}
     if c_sum and p_sum and c_sum.get("windows_total") and p_sum.get("windows_total"):
-        if abs(int(c_sum["windows_total"]) - int(p_sum["windows_total"])) <= max(
-            5, int(0.01 * max(c_sum["windows_total"], p_sum["windows_total"]))
+        cw, pw = int(c_sum["windows_total"]), int(p_sum["windows_total"])
+        if (cw, c_sum.get("active_minutes"), c_sum.get("strong_windows")) == (
+            pw, p_sum.get("active_minutes"), p_sum.get("strong_windows")
         ):
             warnings.append(
+                "career and promotion/wealth activations are identical under the current "
+                "rp_convergence_v2 criteria (same windows_total, strong_windows and "
+                "active_minutes). Half-house coverage allows shared matched cores to "
+                "satisfy both. Selectivity limit in criteria.coverage_semantics — "
+                "thresholds unchanged."
+            )
+        elif abs(cw - pw) <= max(5, int(0.01 * max(cw, pw))):
+            warnings.append(
                 "career and promotion/wealth activations are nearly identical under "
-                "half-house coverage (ceil(n/2)): matched cores like [6,11] meet need=2 "
-                "for both career (3 houses) and promotion (4 houses). Selectivity limit "
-                "documented in criteria.coverage_semantics — thresholds unchanged."
+                "rp_convergence_v2 half-house coverage. See cross_topic_audit — "
+                "thresholds unchanged."
             )
     cvr = audit.get("children_vs_relationship")
     if cvr and cvr.get("subset_only_count"):
