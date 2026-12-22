@@ -10,11 +10,6 @@ dist/
 build/
 .eggs/
 
-# --- Node ---
-node_modules/
-dist/
-*.tsbuildinfo
-
 # --- Virtual environments ---
 venv/
 env/
@@ -34,7 +29,6 @@ poetry.lock
 
 # --- Streamlit ---
 .streamlit/secrets.toml
-
 # --- Cache / Logs ---
 logs/
 *.log
@@ -50,19 +44,9 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-# --- Mobile / stray build artifacts ---
-*.apk
-*.aab
-*.ipa
-*.dex
-*.class
-
-# --- Temp / PII natal dumps (never commit real birth data) ---
+# --- Test / temp data ---
 *.csv
+*.json
 *.xlsx
 *.pdf
-data/natal_ref.json
-**/natal_ref.json
-**/prediction_results.json
-**/*_90day_pack.json
 *.tmp

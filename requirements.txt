@@ -1,12 +1,10 @@
-# Runtime dependencies for AstroGen (Streamlit / Docker / HF Spaces / Render)
-# NOTE: use pyswisseph (imports as `swisseph`). The PyPI name `swisseph` is a stub.
-streamlit==1.68.0
-openai>=1.0.0,<4
-kerykeion>=5.0.0
-pyswisseph>=2.10.3.2
-geopy>=2.4.0
-reportlab>=4.0.0
-pillow>=10.0.0
+streamlit
+openai>=1.0.0
+kerykeion
+swisseph
+geopy
+reportlab
+pillow
 timezonefinder==5.2.0
-pytz>=2024.1
-pandas>=2.0.0
+pytz
+pandas
