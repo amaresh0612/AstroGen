@@ -1,5 +1,6 @@
 # app.py (FIXED VERSION - Aligned with reference calculations)
 import streamlit as st
+from openai import OpenAI
 import os, uuid, io
 import json
 from enhanced_report_ui import render_enhanced_report_section  # additive: enhanced KP report
@@ -19,23 +20,8 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from PIL import Image, ImageDraw, ImageFont
 import math
 import pandas as pd
-from runtime.openai_config import build_openai_client, resolve_openai_api_key
 
-st.set_page_config(
-    page_title="AstroGen · KP Astrology",
-    page_icon="✨",
-    layout="wide",
-    initial_sidebar_state="expanded",
-    menu_items={
-        "Get Help": None,
-        "Report a bug": None,
-        "About": (
-            "AstroGen — KP (Krishnamurti Paddhati) Vedic astrology charts, "
-            "evidence PDFs, and optional AI readings. Chart math and PDF export "
-            "work without an OpenAI API key."
-        ),
-    },
-)
+st.set_page_config(page_title="AstroGen · KP Astrology", page_icon="✨", layout="wide")
 THEME_CSS = r"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Cinzel:wght@400;600&display=swap');
@@ -374,44 +360,18 @@ st.markdown(
 # ensure submitted always exists
 submitted = False
 
+api_key = st.secrets.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+if not api_key:
+    st.error("🚨 Missing API key")
+    st.stop()
+
+client = OpenAI(api_key=api_key)
+
 # Initialize session state
 if "user_id" not in st.session_state:
     st.session_state.user_id = str(uuid.uuid4())[:8]
 if "birth_details" not in st.session_state:
     st.session_state.birth_details = None
-if "openai_api_key_override" not in st.session_state:
-    st.session_state.openai_api_key_override = ""
-
-# Optional OpenAI — secrets / env / sidebar. Never hard-stop the app without a key.
-with st.sidebar:
-    st.markdown("### Settings")
-    st.caption(
-        "Chart calculation, KP tables, and PDF exports work offline. "
-        "An OpenAI key is only needed for AI readings and AI geocode fallback."
-    )
-    sidebar_key = st.text_input(
-        "OpenAI API key (optional)",
-        value=st.session_state.openai_api_key_override,
-        type="password",
-        help="Uses Streamlit secrets or OPENAI_API_KEY env when set. Sidebar overrides for this session only.",
-        placeholder="sk-…",
-    )
-    if sidebar_key != st.session_state.openai_api_key_override:
-        st.session_state.openai_api_key_override = sidebar_key
-
-api_key = resolve_openai_api_key(st.session_state.get("openai_api_key_override"))
-client = build_openai_client(api_key)
-AI_ENABLED = client is not None
-
-if AI_ENABLED:
-    st.sidebar.success("AI features enabled")
-else:
-    st.sidebar.info("AI disabled — charts & PDFs still available")
-    st.info(
-        "AI readings are optional. Enter an OpenAI key in the sidebar, or set "
-        "`OPENAI_API_KEY` via environment / Streamlit secrets, to enable AI sections. "
-        "Swiss Ephemeris KP charts, significators, dashas, and PDF exports work without it."
-    )
 
 
 KP_MODE = "modern"   # options: "modern" | "legacy"
@@ -595,8 +555,6 @@ def _ai_geocode_india(place_str: str):
     Returns (lat, lng) or None.
     """
     try:
-        if client is None:
-            return None
         q = (place_str or "").strip()
         if not q:
             return None
@@ -1535,8 +1493,6 @@ def _ai_pdf_summary(chart_data: dict, birth_data: dict) -> str | None:
     Must never block PDF generation if OpenAI fails.
     """
     try:
-        if client is None:
-            return None
         context = _build_ai_pdf_context(chart_data, birth_data)
         if not context.strip():
             return None
@@ -2325,8 +2281,6 @@ def _org_ai_report(
     Returns None on failure so PDF generation still works.
     """
     try:
-        if client is None:
-            return None
         resp = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
@@ -2785,12 +2739,7 @@ def render_org_analysis_section() -> None:
                     match_lat = st.text_input("Match latitude", value="", placeholder="e.g., 22.5726")
                     match_lng = st.text_input("Match longitude", value="", placeholder="e.g., 88.3639")
 
-                include_ai = st.toggle(
-                    "Include AI forecast (uses OpenAI)",
-                    value=AI_ENABLED,
-                    disabled=not AI_ENABLED,
-                    help="Requires an OpenAI API key (sidebar, secrets, or OPENAI_API_KEY env).",
-                )
+                include_ai = st.toggle("Include AI forecast (uses OpenAI)", value=True)
                 org_submit = st.form_submit_button("Generate organisation forecast PDF")
 
         if org_submit:
@@ -3491,11 +3440,6 @@ def get_ai_reading(agent_type: str) -> str:
     Returns a string (or an error message).
     """
     try:
-        if client is None:
-            return (
-                "⚠️ AI readings are disabled. Add an OpenAI API key in the sidebar, "
-                "or set OPENAI_API_KEY via environment / Streamlit secrets."
-            )
         chart = st.session_state.get("chart_result")
         birth_data = st.session_state.get("birth_details", {})
 
@@ -3550,7 +3494,7 @@ Upcoming Dasha: {upcoming_dasha.get('lord', 'N/A')} (starts {upcoming_dasha.get(
 Please provide a detailed KP analysis using the above data.
 """
 
-        with st.spinner("Analyzing your complete chart..."):
+        with st.spinner("🔮 Analyzing your complete chart..."):
             system_prompt = AGENTS.get(agent_type, AGENTS.get("overall"))
             response = client.chat.completions.create(
                 model="gpt-4o-mini",  # safe, compact model used elsewhere; change if you prefer another
@@ -3567,49 +3511,38 @@ Please provide a detailed KP analysis using the above data.
 
 # ----------------- AI Readings UI -----------------
 st.markdown("---")
-st.markdown("### AI Astrological Readings")
-if not AI_ENABLED:
-    st.warning(
-        "AI readings are unavailable until an OpenAI API key is configured "
-        "(sidebar, Streamlit secrets, or OPENAI_API_KEY)."
-    )
+st.markdown("### 🔮 AI Astrological Readings")
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    if st.button("Overall Life", disabled=not AI_ENABLED):
+    if st.button("🌟 Overall Life"):
         st.session_state["overall_result"] = get_ai_reading("overall")
 with col2:
-    if st.button("Career", disabled=not AI_ENABLED):
+    if st.button("💼 Career"):
         st.session_state["career_result"] = get_ai_reading("career")
 with col3:
-    if st.button("Relationship", disabled=not AI_ENABLED):
+    if st.button("💖 Relationship"):
         st.session_state["relationship_result"] = get_ai_reading("relationship")
 
 if "overall_result" in st.session_state:
-    st.markdown("#### Overall Life Reading")
+    st.markdown("#### 🌟 Overall Life Reading")
     st.markdown(st.session_state["overall_result"])
 
 if "career_result" in st.session_state:
-    st.markdown("#### Career Reading")
+    st.markdown("#### 💼 Career Reading")
     st.markdown(st.session_state["career_result"])
 
 if "relationship_result" in st.session_state:
-    st.markdown("#### Relationship Reading")
+    st.markdown("#### 💖 Relationship Reading")
     st.markdown(st.session_state["relationship_result"])
 
 # ----------------- Chat -----------------
 st.markdown("---")
-st.markdown("### Ask AstroGen")
+st.markdown("### 💬 Ask AstroGen")
 
 if "messages" not in st.session_state:
     st.session_state.messages = [
-        {
-            "role": "assistant",
-            "content": (
-                "Hello — generate your KP chart first, then ask about themes in your chart. "
-                "AI chat needs an OpenAI API key when enabled."
-            ),
-        }
+        {"role": "assistant", "content": "🧘‍♂️ Hello! I am ready 😊 I have now seen all your stars — ask me anything about your destiny."}
     ]
 
 for msg in st.session_state.messages:
@@ -3617,7 +3550,7 @@ for msg in st.session_state.messages:
         st.markdown(msg["content"])
 
 # Chat input handling
-if prompt := st.chat_input("Ask AstroGen about your chart...", disabled=not AI_ENABLED):
+if prompt := st.chat_input("Ask AstroGen about your chart..."):
     # Save the user message
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
@@ -3627,16 +3560,8 @@ if prompt := st.chat_input("Ask AstroGen about your chart...", disabled=not AI_E
     birth_data = st.session_state.get("birth_details", {})
 
     # If chart or birth details are missing, show a friendly assistant message and skip API call
-    if not AI_ENABLED:
-        assistant_msg = (
-            "AI chat is disabled. Add an OpenAI API key in the sidebar, "
-            "or set OPENAI_API_KEY via environment / Streamlit secrets."
-        )
-        with st.chat_message("assistant"):
-            st.markdown(assistant_msg)
-        st.session_state.messages.append({"role": "assistant", "content": assistant_msg})
-    elif not chart or not birth_data:
-        assistant_msg = "Please generate your KP chart first (fill birth details and press Generate)."
+    if not chart or not birth_data:
+        assistant_msg = "⚠️ Please generate your KP chart first (fill birth details and press Generate)."
         with st.chat_message("assistant"):
             st.markdown(assistant_msg)
         st.session_state.messages.append({"role": "assistant", "content": assistant_msg})
@@ -3706,7 +3631,7 @@ Upcoming Dasha: {upcoming_dasha}
 """
 
         with st.chat_message("assistant"):
-            with st.spinner("Consulting the stars..."):
+            with st.spinner("🔮 Consulting the stars..."):
                 try:
                     response = client.chat.completions.create(
                         model="gpt-4o-mini",
